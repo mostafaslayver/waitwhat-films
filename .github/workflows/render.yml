@@ -1,0 +1,55 @@
+name: render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { start: 0,   end: 225 }
+          - { start: 225, end: 450 }
+          - { start: 450, end: 675 }
+          - { start: 675, end: 900 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
+        run: python render.py ${{ matrix.start }} ${{ matrix.end }} frames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.start }}
+          path: frames
+          retention-days: 3
+
+  film:
+    needs: frames
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Encode
+        run: |
+          ffmpeg -y -v error -framerate 30 -i frames/%05d.png -c:v libx264 -pix_fmt yuv420p -crf 20 -preset medium -movflags +faststart mosquito.mp4
+          ls -l mosquito.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: mosquito.mp4
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest mosquito.mp4 --title "latest render" --notes "auto render run ${{ github.run_number }}"
