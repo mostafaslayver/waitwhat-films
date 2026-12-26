@@ -1,8 +1,8 @@
 """Render a slice of the mosquito film.
 
 usage: python render.py START END OUTDIR
-Renders frames [START, END) exactly as film4 draws them (same zoom curve, same
-1080x1920 frame, doubled with nearest neighbour for a crisp pixel edge).
+Renders frames [START, END) exactly as film5 draws them (wide shot, cross-dissolve,
+molecular cross-section, captions; 1080x1920, nearest-neighbour doubled).
 """
 import os
 import sys
@@ -10,7 +10,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-import film4 as M
+import film5 as M
 
 FPS = 30
 
