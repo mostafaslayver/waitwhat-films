@@ -75,3 +75,25 @@ The file is trimmed of leading silence and peak-normalised to -1 dBFS and is
 otherwise untouched: no filtering, no compression, no pitch work. It is placed
 at both shot moments (3.40 s in the range scene, 34.60 s at the muzzle) with
 gain and pan only.
+
+## The two languages
+
+One source, two cuts. `FILM_LANG=ar` switches the on-screen type to the Arabic
+(fusha) set; everything else is identical: same frames, same music, same shot,
+same loop, same 50.000 s.
+
+```
+python3 render.py seg0.mp4 19 0 500          # English (default)
+FILM_LANG=ar python3 render.py seg0.mp4 19 0 500   # Arabic
+```
+
+`film.py` holds `CAPTIONS_EN` and `CAPTIONS_AR` with the same 18 timings, and
+`QUESTION_EN` / `QUESTION_AR` for the opening card. `caption.py` draws Arabic
+right-to-left with `direction="rtl"`, `language="ar"`, using
+`/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf` (Debian/Ubuntu package
+`fonts-noto-core`). If the runner does not have that font, either install the
+package in the job or commit the ttf and point `FONT_AR` at it; the font is
+under the SIL Open Font Licence, so committing it is fine.
+
+The audio does not change between the cuts, so `audio.py` and
+`audio_master.wav` are built once and reused.
