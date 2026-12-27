@@ -1,4 +1,5 @@
 """Timeline: builds every frame of the film."""
+import os
 import numpy as np
 import px as P
 import range as R
@@ -10,9 +11,16 @@ FPS = 60
 DUR = 50.0
 NFRAMES = int(FPS * DUR)
 
-QUESTION = "What happens when you pull the trigger?"
+# Language: FILM_LANG=ar builds the Arabic cut. Everything except the on-screen
+# type is identical between the two: same picture, music, shot, loop, length.
+LANG = os.environ.get("FILM_LANG", "en").strip().lower()
+RTL = LANG == "ar"
 
-CAPTIONS = [
+QUESTION_EN = "What happens when you pull the trigger?"
+QUESTION_AR = "ماذا يحدث عندما تضغط الزناد؟"
+QUESTION = QUESTION_AR if RTL else QUESTION_EN
+
+CAPTIONS_EN = [
     # (start, end, text, gold word)
     (4.10, 6.30, "One squeeze fires one shot", "fires"),
     (7.20, 9.45, "The trigger releases the hammer", "hammer"),
@@ -33,6 +41,30 @@ CAPTIONS = [
     (42.60, 44.70, "Ready to fire again", "again"),
     (46.60, 49.10, "The whole chain: about a millisecond", "millisecond"),
 ]
+
+# Arabic (fusha) set, approved line for line against the English. Same timings.
+CAPTIONS_AR = [
+    (4.10, 6.30, "ضغطة واحدة تُطلق رصاصة", "تُطلق"),
+    (7.20, 9.45, "الزناد يُحرّر المطرقة", "المطرقة"),
+    (10.30, 12.45, "الإبرة تسحق الكبسولة", "الكبسولة"),
+    (12.45, 14.60, "الكبسولة مادة متفجرة صغيرة", "متفجرة"),
+    (15.10, 17.35, "لهبها يُشعل البارود", "لهبها"),
+    (17.35, 19.55, "يحترق ولا ينفجر", "يحترق"),
+    (19.55, 21.75, "الغاز يُحكم إغلاق الظرف", "يُحكم"),
+    (22.10, 24.55, "الرصاصة وحدها تتحرك", "وحدها"),
+    (25.40, 27.80, "الحلزونات تشبكها وتُديرها", "تُديرها"),
+    (27.80, 30.10, "الدوران يحفظها مستقيمة", "مستقيمة"),
+    (30.90, 33.35, "الماسورة والمزلق مقفلان", "مقفلان"),
+    (33.35, 35.40, "الغاز يندفع خارجًا: الدوي", "الدوي"),
+    (35.40, 37.00, "اللهب غاز يلتقي بالهواء", "بالهواء"),
+    (37.00, 39.20, "الارتداد يدفع المزلق للخلف", "الارتداد"),
+    (39.20, 41.00, "الظرف الفارغ يخرج", "الفارغ"),
+    (41.00, 42.60, "طلقة جديدة تنزلق", "جديدة"),
+    (42.60, 44.70, "جاهز للإطلاق مرة أخرى", "أخرى"),
+    (46.60, 49.10, "السلسلة كلها: نحو مللي ثانية", "مللي"),
+]
+
+CAPTIONS = CAPTIONS_AR if RTL else CAPTIONS_EN
 
 # ---------------------------------------------------------------- helpers
 def ease(x):
@@ -311,12 +343,12 @@ def frame(t):
     a = art_at(t)
     img = Image.fromarray(P.upscale(a))
     if t < 3.40 or t >= 49.15:
-        C.draw_question(img, QUESTION)
+        C.draw_question(img, QUESTION, rtl=RTL)
     cap = caption_at(t)
     if cap:
         low = stage_at(t) == "gun"
         C.draw_text_block(img, cap[0].split(), gold_word=cap[1],
-                          top=int(C.H * 0.330) if low else None)
+                          top=int(C.H * 0.330) if low else None, rtl=RTL)
     return img
 
 
