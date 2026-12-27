@@ -7,7 +7,7 @@ import px as P
 SLIDE_TOP, SLIDE_BOT = 392, 492
 BARREL_TOP, BARREL_BOT = 404, 452
 BORE_Y, BORE_R = 428, 12
-SLIDE_X0, MUZZLE_X = 80, 484
+SLIDE_X0, MUZZLE_X = 80, 420
 CHAMBER_X0, CHAMBER_X1 = 124, 212
 CASE_L, BULLET_L, CASE_R = 46, 38, 12
 GRIP_TOP, GRIP_BOT = 496, 752
@@ -385,19 +385,6 @@ def draw_gun(t, st):
     P.blend(a, (fstrap | bstrap) & (((xx2 + 2 * yy2) % 5) == 2), (126, 112, 92), 0.30)
 
     # with a hand on the grip the near panel is solid: the palm covers it
-    if hand_a > 0.55:
-        gp = P.mask_poly([(30, GRIP_TOP + 2), (150, GRIP_TOP + 2), (134, GRIP_BOT - 4),
-                          (16, GRIP_BOT - 4)])
-        P.paint(a, gp, (52, 56, 66))
-        _vgrad_on(a, gp, (78, 84, 96), (30, 34, 42), 0.75)
-        rng2 = np.random.RandomState(21)
-        for i in range(190):
-            sx2 = 34 + rng2.rand() * 96
-            sy2 = GRIP_TOP + 10 + rng2.rand() * 226
-            P.blend(a, P.mask_disc(sx2, sy2, 1.6), (110, 118, 132), 0.30)
-        P.outline(a, gp, (12, 14, 20))
-        P.paint(a, P.mask_line(150, GRIP_TOP + 2, 134, GRIP_BOT - 4, 2), (104, 112, 126))
-
     # ---- trigger guard + trigger
     guard = P.mask_line(192, SLIDE_BOT + 8, 200, SLIDE_BOT + 54, 11) | \
             P.mask_line(200, SLIDE_BOT + 54, 252, SLIDE_BOT + 54, 11) | \
@@ -505,6 +492,54 @@ def draw_gun(t, st):
         P.paint(a, P.mask_poly([C(-21, -11), C(-18, -11), C(-18, 11), C(-21, 11)]), (74, 52, 20))
         P.outline(a, body, (12, 10, 8))
 
+    # ---- primer flash
+    if primer > 0.02:
+        P.glow(a, cr + 2, by, 36, (255, 208, 128), 0.85 * min(1, primer), 1.8)
+        if primer > 0.25:
+            P.paint(a, P.mask_poly([(cr, by - 2), (cr + 22, by - 10), (cr + 30, by), (cr + 22, by + 10), (cr, by + 2)]), P.FIRE2)
+            P.paint(a, P.mask_poly([(cr, by - 2), (cr + 12, by - 4), (cr + 14, by), (cr + 12, by + 4), (cr, by + 2)]), P.FIRE3)
+
+    # ---- slide motion streaks
+    ss = st.get("slide_speed", 0.0)
+    if ss > 0.05:
+        for i in range(5):
+            y = SLIDE_TOP + 12 + i * 20
+            L = 20 + 50 * ss
+            P.blend(a, P.mask_rect(SLIDE_X0 - slide - L, y, SLIDE_X0 - slide - 4, y + 3), (190, 206, 226), 0.28 * ss)
+
+    # ---- muzzle flash + blast + smoke
+    if flash > 0.01:
+        P.glow(a, MUZZLE_X - 8, by, 104 * flash, (255, 178, 88), 0.85 * flash, 1.9)
+        r = 20 * flash
+        star = P.mask_poly([(MUZZLE_X - 4, by - r * 1.15), (MUZZLE_X + r * 0.45, by - r * 0.45),
+                            (MUZZLE_X + r * 0.55, by), (MUZZLE_X + r * 0.45, by + r * 0.45),
+                            (MUZZLE_X - 4, by + r * 1.15), (MUZZLE_X - r * 0.9, by + r * 0.4),
+                            (MUZZLE_X - r * 1.0, by), (MUZZLE_X - r * 0.9, by - r * 0.4)])
+        P.paint(a, star, P.FIRE2)
+        P.paint(a, P.mask_poly([(MUZZLE_X - 4, by - r * 0.55), (MUZZLE_X + r * 0.35, by),
+                                (MUZZLE_X - 4, by + r * 0.55), (MUZZLE_X - r * 0.5, by)]), P.FIRE3)
+    if blast > 0.01:
+        r = 24 + 68 * blast
+        P.blend(a, P.mask_ellipse(MUZZLE_X - 10, by, r * 0.72, r * 1.15), P.FIRE0, 0.28 * blast)
+        P.blend(a, P.mask_ellipse(MUZZLE_X - 12, by, r * 0.56, r * 0.90), P.FIRE1, 0.38 * blast)
+        P.blend(a, P.mask_ellipse(MUZZLE_X - 14, by, r * 0.36, r * 0.58), P.FIRE2, 0.52 * blast)
+        P.blend(a, P.mask_ellipse(MUZZLE_X - 16, by, r * 0.19, r * 0.30), P.FIRE3, 0.68 * blast)
+        for i in range(6):
+            ang = i * 1.05 + 0.3
+            x = MUZZLE_X - 10 + np.cos(ang) * r * 0.72
+            y = by + np.sin(ang) * r * 1.05
+            P.blend(a, P.mask_disc(x, y, r * 0.16), P.FIRE1, 0.15 * blast)
+        P.blend(a, P.mask_disc(MUZZLE_X - 14, by, 9 + 13 * blast), P.FIRE3, 0.92 * blast)
+        P.glow(a, MUZZLE_X - 10, by, 66 + 44 * blast, (255, 180, 90), 0.40 * blast, 1.9)
+    if smoke > 0.01:
+        for i in range(24):
+            k = smoke - i * 0.035
+            if k <= 0:
+                continue
+            x = MUZZLE_X + 8 + k * 60 + np.sin(i * 2.3) * 8
+            y = by - 4 - k * 50 - i * 2.8 + np.sin(i * 1.9 + k * 4) * 6
+            P.blend(a, P.mask_disc(x, y, 4 + k * 16), (206, 200, 194), 0.24 * max(0, 1 - k))
+
     # ---- bullet: in the bore, then in flight past the muzzle
     if 0.0 < bx < 700.0:
         bxs = CHAMBER_X0 + CASE_L + bx
@@ -523,50 +558,24 @@ def draw_gun(t, st):
                 P.blend(a, P.mask_line(gx0 + 1, byy - CASE_R + 2, gx0 + 5, byy + CASE_R - 2, 1) & bl, (238, 178, 122), 0.40)
         P.outline(a, bl, (12, 10, 10))
         P.paint(a, P.mask_rect(bxs - 6, byy - CASE_R + 2, bxs - 2, byy + CASE_R - 2), P.LEAD2)
+        if bx > 190.0:
+            P.glow(a, bxs - 10, byy, 30, (255, 186, 120), 0.42, 1.6)
+            P.paint(a, P.edge_top(bl) & bl, (255, 226, 176))
+            P.paint(a, P.edge_right(bl) & bl, (255, 236, 196))
+            P.blend(a, bl, (255, 176, 116), 0.14)
 
-    # ---- primer flash
-    if primer > 0.02:
-        P.glow(a, cr + 2, by, 36, (255, 208, 128), 0.85 * min(1, primer), 1.8)
-        if primer > 0.25:
-            P.paint(a, P.mask_poly([(cr, by - 2), (cr + 22, by - 10), (cr + 30, by), (cr + 22, by + 10), (cr, by + 2)]), P.FIRE2)
-            P.paint(a, P.mask_poly([(cr, by - 2), (cr + 12, by - 4), (cr + 14, by), (cr + 12, by + 4), (cr, by + 2)]), P.FIRE3)
-
-    # ---- slide motion streaks
-    ss = st.get("slide_speed", 0.0)
-    if ss > 0.05:
-        for i in range(5):
-            y = SLIDE_TOP + 12 + i * 20
-            L = 20 + 50 * ss
-            P.blend(a, P.mask_rect(SLIDE_X0 - slide - L, y, SLIDE_X0 - slide - 4, y + 3), (190, 206, 226), 0.28 * ss)
-
-    # ---- muzzle flash + blast + smoke
-    if flash > 0.01:
-        P.glow(a, MUZZLE_X, by, 104 * flash, (255, 178, 88), 0.85 * flash, 1.9)
-        r = 20 * flash
-        star = P.mask_poly([(MUZZLE_X, by - r), (MUZZLE_X + r * 1.05, by - r * 0.35), (MUZZLE_X + r * 1.35, by),
-                            (MUZZLE_X + r * 1.05, by + r * 0.35), (MUZZLE_X, by + r), (MUZZLE_X - r * 0.5, by)])
-        P.paint(a, star, P.FIRE2)
-        P.paint(a, P.mask_poly([(MUZZLE_X, by - r * 0.5), (MUZZLE_X + r * 1.05, by), (MUZZLE_X, by + r * 0.5), (MUZZLE_X - r * 0.3, by)]), P.FIRE3)
-    if blast > 0.01:
-        r = 24 + 68 * blast
-        P.blend(a, P.mask_disc(MUZZLE_X + 20, by, r), P.FIRE0, 0.28 * blast)
-        P.blend(a, P.mask_disc(MUZZLE_X + 24, by, r * 0.78), P.FIRE1, 0.38 * blast)
-        P.blend(a, P.mask_disc(MUZZLE_X + 28, by, r * 0.5), P.FIRE2, 0.52 * blast)
-        P.blend(a, P.mask_disc(MUZZLE_X + 32, by, r * 0.26), P.FIRE3, 0.68 * blast)
-        for i in range(7):
-            ang = i * 0.9 + 0.3
-            x = MUZZLE_X + 20 + np.cos(ang) * r * 1.12
-            y = by + np.sin(ang) * r * 1.12
-            P.blend(a, P.mask_disc(x, y, r * 0.28), P.FIRE1, 0.26 * blast)
-        P.glow(a, MUZZLE_X + 20, by, 90 + 80 * blast, (255, 180, 90), 0.55 * blast, 1.9)
-    if smoke > 0.01:
-        for i in range(24):
-            k = smoke - i * 0.035
-            if k <= 0:
-                continue
-            x = MUZZLE_X + 8 + k * 60 + np.sin(i * 2.3) * 8
-            y = by - 4 - k * 50 - i * 2.8 + np.sin(i * 1.9 + k * 4) * 6
-            P.blend(a, P.mask_disc(x, y, 4 + k * 16), (206, 200, 194), 0.24 * max(0, 1 - k))
+    if hand_a > 0.55:
+        gp = P.mask_poly([(30, GRIP_TOP + 2), (150, GRIP_TOP + 2), (134, GRIP_BOT - 4),
+                          (16, GRIP_BOT - 4)])
+        P.paint(a, gp, (52, 56, 66))
+        _vgrad_on(a, gp, (78, 84, 96), (30, 34, 42), 0.75)
+        rng2 = np.random.RandomState(21)
+        for i in range(190):
+            sx2 = 34 + rng2.rand() * 96
+            sy2 = GRIP_TOP + 10 + rng2.rand() * 226
+            P.blend(a, P.mask_disc(sx2, sy2, 1.6), (110, 118, 132), 0.30)
+        P.outline(a, gp, (12, 14, 20))
+        P.paint(a, P.mask_line(150, GRIP_TOP + 2, 134, GRIP_BOT - 4, 2), (104, 112, 126))
 
     if hand_a > 0.55:
         _hand(a, t)
@@ -717,7 +726,7 @@ def panel_gas(t, st):
     bl |= P.mask_ellipse(cx, 162, 21, 9)
     # copper jacket: a real form gradient across the width, a narrow specular
     # streak following the ogive, and a shadow under the nose overhang
-    P.paint(a, bl, (196, 124, 72))
+    P.paint(a, bl, (188, 112, 58))
     # smooth per-column shading, interpolated so there is no banding
     _kx = np.clip((np.arange(P.W) - il) / float(max(1, ir - il)), 0.0, 1.0)
     _d = _kx - 0.34
@@ -869,44 +878,133 @@ def panel_rifling(t, st):
     bx = 34 + prog * 122
     BT, BB = 420, 620
     body = P.mask_rect(bx, BT, bx + 236, BB)
-    nose = P.mask_poly([(bx + 236, BT), (bx + 300, BT + 18), (bx + 340, 486), (bx + 340, 554),
-                        (bx + 300, BB - 18), (bx + 236, BB)])
+    # ogive: an elliptical taper to a small round nose, so the projectile reads
+    # as a bullet and not as a block
+    cyb0 = (BT + BB) / 2.0
+    R0 = (BB - BT) / 2.0
+    og = []
+    NN = 26
+    for k in range(NN + 1):
+        f = k / float(NN)
+        half = max(4.0, R0 * np.sqrt(max(0.0, 1.0 - f ** 1.7)))
+        og.append((bx + 236 + 108 * f, cyb0 - half))
+    for k in range(NN, -1, -1):
+        f = k / float(NN)
+        half = max(4.0, R0 * np.sqrt(max(0.0, 1.0 - f ** 1.7)))
+        og.append((bx + 236 + 108 * f, cyb0 + half))
+    nose = P.mask_poly(og)
     bl = body | nose
-    P.paint(a, bl, (196, 124, 72))
-    P.paint(a, P.mask_rect(bx, BT, bx + 340, BT + 22) & bl, (232, 168, 112))
-    P.paint(a, P.mask_rect(bx, BT + 22, bx + 340, BT + 46) & bl, (214, 146, 92))
-    P.paint(a, P.mask_rect(bx, BB - 40, bx + 340, BB) & bl, (150, 88, 48))
-    P.paint(a, P.mask_rect(bx, BB - 18, bx + 340, BB) & bl, (124, 70, 38))
+    P.paint(a, bl, (188, 112, 58))
+    P.paint(a, P.mask_rect(bx, BT, bx + 340, BT + 22) & bl, (226, 158, 100))
+    P.paint(a, P.mask_rect(bx, BT + 22, bx + 340, BT + 46) & bl, (206, 136, 80))
+    P.paint(a, P.mask_rect(bx, BB - 40, bx + 340, BB) & bl, (136, 74, 38))
+    P.paint(a, P.mask_rect(bx, BB - 18, bx + 340, BB) & bl, (110, 58, 28))
     P.blend(a, P.mask_ellipse(bx + 120, BT + 60, 90, 16), (250, 196, 148), 0.22)
     P.outline(a, bl, (12, 10, 10))
-    P.paint(a, P.mask_rect(bx + 332, 486, bx + 342, 554), (170, 104, 60))
-    P.outline(a, P.mask_rect(bx + 332, 486, bx + 342, 554), (12, 10, 10))
+    P.blend(a, P.mask_rect(bx, BT + 4, bx + 5, BB - 4) & bl, (96, 50, 24), 0.55)
+    P.paint(a, P.mask_rect(bx + 336, cyb0 - 5, bx + 344, cyb0 + 5) & bl, (206, 140, 92))
 
+    # ---- metal form: light from above, a real gradient over the cylinder,
+    # and a specular band that the grooves cut through as they pass it
+    rows = np.clip((np.arange(P.H) - BT) / float(BB - BT), 0.0, 1.0)
+    shade = (1.18 - 0.52 * rows ** 1.25)[:, None, None]
+    sub = a.astype(np.float32)
+    sub = np.where(bl[..., None], sub * shade, sub)
+    a[:] = np.clip(sub, 0, 255).astype(np.uint8)
+    P.blend(a, P.mask_rect(bx, BT + 20, bx + 236, BT + 52) & bl, (252, 198, 150), 0.20)
+    P.blend(a, P.mask_ellipse(bx + 286, cyb0 - 46, 46, 12) & bl, (252, 206, 158), 0.26)
+    for k in range(10):
+        f = k / 9.0
+        xx = bx + 200 + 120 * f
+        P.blend(a, P.mask_ellipse(xx, BT + 30 + 16 * f * f, 34, max(4, 10 - 6 * f)) & bl,
+                (255, 208, 158), 0.13 * (1.0 - 0.5 * f))
+    P.blend(a, P.mask_ellipse(bx + 318, cyb0 + 44, 44, 46) & bl, (96, 46, 20), 0.30)
+    P.blend(a, P.mask_rect(bx, BB - 26, bx + 236, BB) & bl, (74, 38, 20), 0.45)
+
+    # ---- rifling grooves: six helical cuts, positions driven by the spin so
+    # they scroll along the bullet frame to frame
+    cyb = (BT + BB) / 2.0
+    R = (BB - BT) / 2.0 - 2.0
+    tw = 0.85 / 236.0 * 6.0
+    th0 = 2.0 * np.pi * 2.2 * (t - 25.20) + spin * 0.35
+    for gi in range(6):
+        ang = th0 + gi * (2.0 * np.pi / 6.0)
+        raw = []
+        for xa in np.linspace(bx + 2, bx + 232, 24):
+            pa = ang + tw * (xa - bx)
+            ca = np.cos(pa)
+            raw.append((xa, cyb - R * np.sin(pa), 13.0 * max(0.14, max(ca, 0.0) ** 0.85), ca > 0.05))
+        runs, cur = [], []
+        for xa, ya, w, ok in raw:
+            if ok:
+                cur.append((xa, ya, w))
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        for pts in runs:
+            if len(pts) < 2:
+                continue
+
+            def band(o0, o1, pts=pts):
+                up = [(x, y + w * o0) for x, y, w in pts]
+                dn = [(x, y + w * o1) for x, y, w in pts][::-1]
+                return P.mask_poly(up + dn) & bl
+
+            P.blend(a, band(-0.50, 0.50), (46, 20, 8), 0.92)
+            P.blend(a, band(-0.52, -0.28), (255, 216, 168), 0.62)
+            P.blend(a, band(0.24, 0.52), (34, 13, 4), 0.55)
+            P.blend(a, band(0.54, 1.02), (126, 66, 32), 0.24)
+
+    # ---- the ogive turns with the same phase: its shading band shifts
+    P.blend(a, P.mask_ellipse(bx + 150 + 26 * np.sin(th0), BT + 34, 62, 12) & bl,
+            (255, 214, 170), 0.26)
+    P.blend(a, P.mask_ellipse(bx + 150 - 40 * np.sin(th0), BB - 34, 54, 10) & bl,
+            (52, 26, 12), 0.30)
+
+    # ---- the lands bite into the jacket last, so they sit over the grooves
     for lx in (120, 236, 352, 468):
-        for side, y0, y1 in ((0, BORE_T - 6, BT + 26), (1, BB - 26, BORE_B + 6)):
-            if bx + 12 < lx + 56 and lx < bx + 236:
-                ridge = P.mask_rect(lx, y0, lx + 56, y1)
-                P.paint(a, ridge, STEEL_L)
-                P.paint(a, P.edge_top(ridge), STEEL_X)
-                P.paint(a, P.edge_bottom(ridge), STEEL_D)
-                P.outline(a, ridge, (10, 12, 18))
-                gy0, gy1 = (BT, BT + 30) if side == 0 else (BB - 30, BB)
-                cut = P.mask_rect(lx + 2, gy0, lx + 54, gy1) & bl
-                P.paint(a, cut, (150, 88, 50))
-                P.paint(a, P.mask_rect(lx + 2, gy0, lx + 54, gy0 + 6) & bl, (248, 190, 130))
-                P.blend(a, P.mask_rect(lx + 2, gy1 - 7, lx + 54, gy1) & bl, (116, 62, 32), 0.85)
-                if prog > 0.25:
-                    k = min(1.0, (prog - 0.25) / 0.5)
-                    for j in range(3):
-                        sx = lx - 8 - j * 9 * k
-                        sy = (BT + 10 + j * 5) if side == 0 else (BB - 10 - j * 5)
-                        P.blend(a, P.mask_disc(sx, sy, 3.2 - j * 0.5), (246, 196, 140), 0.55 * k)
-
-    for i in range(3):
-        y = BT + 30 + i * 62
-        off = (spin * 30) % 74
-        P.blend(a, P.mask_line(bx + 16 + off, y, bx + 214 + off, y + 26, 16) & bl, (136, 78, 42), 0.42)
-        P.blend(a, P.mask_line(bx + 16 + off, y + 9, bx + 214 + off, y + 35, 3) & bl, (238, 180, 122), 0.40)
+        for side in (0, 1):
+            if not (bx + 12 < lx + 56 and lx < bx + 236):
+                continue
+            x0, x1, mid = lx, lx + 56, lx + 28
+            if side == 0:
+                ytop, yb, inw = BORE_T - 12, BT + 14, 1.0
+            else:
+                ytop, yb, inw = BORE_B + 12, BB - 14, -1.0
+            # the jaw is a block whose biting face is a shallow arc, so it
+            # wraps the jacket instead of sitting on it as a flat bar
+            ygrid = np.arange(P.H)[:, None]
+            ugrid = np.clip((np.arange(P.W)[None, :] - mid) / 28.0, -1.0, 1.0)
+            ycont = yb - inw * 3.6 * (1.0 - ugrid * ugrid)
+            xcol = (np.arange(P.W)[None, :] >= x0) & (np.arange(P.W)[None, :] < x1)
+            if side == 0:
+                jaw = (ygrid >= min(ytop, yb)) & (ygrid < ycont) & xcol
+                face = (ygrid >= ycont - 1) & (ygrid < ycont) & xcol
+            else:
+                jaw = (ygrid <= max(ytop, yb)) & (ygrid > ycont) & xcol
+                face = (ygrid > ycont) & (ygrid <= ycont + 1) & xcol
+            P.paint(a, jaw, STEEL_M)
+            P.blend(a, P.mask_ellipse(mid, ytop + inw * 14, 18, 7) & jaw, STEEL_L, 0.26)
+            P.blend(a, jaw, STEEL_L, 0.10)
+            P.paint(a, face, (14, 16, 22))
+            # contact shadow under the biting face, following the same arc
+            for k, al in ((2, 0.62), (5, 0.34), (9, 0.16)):
+                sh = ((ygrid > ycont) & (ygrid <= ycont + k * inw) & xcol
+                      if side == 0 else
+                      (ygrid < ycont) & (ygrid >= ycont + k * inw) & xcol)
+                P.blend(a, sh & bl, (14, 6, 2), al)
+            # jacket squeezed out either side of the jaw
+            P.blend(a, P.mask_ellipse(x0 - 2, yb + inw * 5, 7, 4) & bl, (255, 218, 176), 0.30)
+            P.blend(a, P.mask_ellipse(x1 + 2, yb + inw * 5, 7, 4) & bl, (255, 218, 176), 0.30)
+            P.blend(a, P.mask_ellipse(mid, yb + inw * 3, 24, 2) & bl, (255, 226, 186), 0.30)
+            if prog > 0.25:
+                k = min(1.0, (prog - 0.25) / 0.5)
+                for j in range(3):
+                    sx2 = lx - 8 - j * 9 * k
+                    sy2 = (BT + 24 + j * 5) if side == 0 else (BB - 24 - j * 5)
+                    P.blend(a, P.mask_disc(sx2, sy2, 3.0 - j * 0.5), (246, 196, 140), 0.45 * k)
 
     if spin > 0.05:
         cx, cy = bx + 366, 520

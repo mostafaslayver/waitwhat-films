@@ -64,3 +64,14 @@ The delivery render runs on GitHub Actions, not on a workstation. The job
 checks out the commit, runs the six shards, concatenates, muxes the audio and
 uploads the mp4 as an artifact. Everything here is portable: no absolute paths,
 no local assets outside this directory.
+
+## The shot
+
+The gunshot is a real recording, not synthesised: `assets/shot_meaty.wav`,
+"Meaty Gunshot" by freesound_community, used under the Pixabay Content
+Licence (free for commercial use, no attribution required),
+https://pixabay.com/sound-effects/film-special-effects-meaty-gunshot-101257/
+The file is trimmed of leading silence and peak-normalised to -1 dBFS and is
+otherwise untouched: no filtering, no compression, no pitch work. It is placed
+at both shot moments (3.40 s in the range scene, 34.60 s at the muzzle) with
+gain and pan only.

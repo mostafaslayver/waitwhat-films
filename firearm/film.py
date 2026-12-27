@@ -165,14 +165,14 @@ def cutaway_state(t):
         st["bulge"] = 1.0
         st["lock_glow"] = min(1.0, ramp(t, 30.8, 31.6)) * (1 - ramp(t, 34.3, 35.0))
         k = ramp(t, 30.75, 34.60)
-        st["bullet_x"] = 60 + 242 * (k ** 1.7)   # nose reaches the muzzle at t=34.60
+        st["bullet_x"] = 60 + 130.5 * (k ** 1.7)   # nose reaches the muzzle at t=34.60
         if t >= 34.60:                           # then out of the bore and off frame
-            st["bullet_x"] = 302.0 + 260.0 * (t - 34.60)
+            st["bullet_x"] = 190.5 + 260.0 * (t - 34.60)
         if t > 34.58:
             st["case_mode"] = "empty"            # the case stays behind, empty
         st["barrel_drop"] = ease(ramp(t, 34.75, 35.35))
-        st["flash"] = pulse(t, 34.60, 0.42)
-        st["blast"] = max(0.0, ramp(t, 34.66, 35.0) - ramp(t, 35.2, 36.6))
+        st["flash"] = pulse(t, 34.60, 0.26)
+        st["blast"] = max(0.0, ramp(t, 34.78, 35.10) - ramp(t, 35.3, 36.7))
         st["smoke"] = max(0.0, ramp(t, 34.75, 36.4))
         st["hand_alpha"] = 0.0
     else:                                    # recoil + cycle

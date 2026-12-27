@@ -246,99 +246,174 @@ def _shadow(a, t):
 
 
 def _shooter(a, t, recoil=0.0, trigger=0.0):
-    """Backlit profile figure: one silhouette, tonal materials, no interior outlines."""
+    """Backlit profile figure, six and a half heads tall: real proportions,
+    a face that reads at size, a jacket with a gradient and folds, a belt,
+    a bent support arm, boots with a heel, and recoil carried through the
+    shoulder and the head."""
     r = recoil
     br = np.sin(t * 1.25) * 1.0 + np.sin(t * 0.43) * 0.6
-    hx, hy = S_HEAD[0] + br * 0.4 - 7.0 * r, S_HEAD[1] + br * 0.4 - 2.0 * r
-    hip = S_HIP + br * 0.3
-    sho = S_SHOULDER + br * 0.4 - 2.0 * r
-    sx_off = -5.0 * r          # shoulders driven back by the recoil
-    hx_off = -2.0 * r
-    JEAN, SHIRT, SKIN, CLOTH = (34, 42, 58), (40, 50, 66), (96, 62, 44), (44, 56, 72)
+    hx = 214 + br * 0.4 - 8.0 * r
+    hy = 580 + br * 0.4 - 3.0 * r
+    sho = 632 + br * 0.4 - 2.5 * r
+    hip = 784 + br * 0.3
+    sx = -5.0 * r                    # shoulders driven back by the recoil
+    tip = 2.6 * r                    # the head tips back on the shot
+    JEAN, JEAN_L, JEAN_D = (34, 42, 58), (46, 56, 74), (22, 28, 40)
+    SHIRT, SHIRT_L, SHIRT_D = (46, 58, 74), (62, 78, 98), (28, 36, 50)
+    SKIN, SKIN_L, SKIN_D = (98, 64, 46), (126, 86, 62), (66, 40, 28)
     RIM = (255, 198, 134)
 
     P.blend(a, P.mask_ellipse(214, 950, 106, 14), (16, 18, 12), 0.45)
 
-    # ---- geometry
-    legs = P.mask_poly([(184, hip - 14), (252, hip - 14), (276, 928), (238, 928)]) & ~P.mask_poly([(210, hip - 14), (218, hip - 14), (222, 928), (214, 928)])
-    back_leg = P.mask_poly([(184, hip - 14), (212, hip - 14), (204, 928), (172, 928)])
-    b1 = P.mask_rrect(166, 916, 226, 946, 6) | P.mask_poly([(206, 916), (232, 938), (232, 946), (200, 946)])
-    b2 = P.mask_rrect(230, 916, 292, 946, 6) | P.mask_poly([(272, 916), (298, 938), (298, 946), (266, 946)])
-    soles = P.mask_rect(164, 944, 234, 950) | P.mask_rect(228, 944, 300, 950)
-    boots = b1 | b2 | soles
-    torso = P.mask_poly([(186 + sx_off, sho + 10), (244 + sx_off, sho - 4), (254, hip - 2), (174, hip - 2)])
-    neck = P.mask_poly([(hx - 7, hy + 18), (hx + 9, hy + 20), (hx + 12 + sx_off, sho + 4), (hx - 9 + sx_off, sho + 4)])
-    head = P.mask_ellipse(hx, hy + 8, 16, 19)
-    head |= P.mask_poly([(hx + 12, hy + 2), (hx + 19, hy + 9), (hx + 12, hy + 12)])      # nose
-    head |= P.mask_poly([(hx + 10, hy + 18), (hx + 15, hy + 22), (hx + 9, hy + 25)])      # chin
-    head |= P.mask_poly([(hx + 8, hy + 14), (hx + 14, hy + 16), (hx + 8, hy + 18)])       # lip
-    cap = P.mask_ellipse(hx - 1, hy - 8, 17, 11)
-    brim = P.mask_poly([(hx + 3, hy - 8), (hx + 28, hy - 5), (hx + 31, hy + 1), (hx + 3, hy - 2)])
-    muff = P.mask_ellipse(hx - 11, hy + 7, 9, 11)
-    band = P.mask_line(hx - 17, hy - 8, hx + 3, hy - 16, 3)
-    # arms: shoulder -> elbow -> wrist, as one bent limb
-    gx, gy = 330, 620 - 8 * r
-    far = P.mask_line(204 + sx_off, sho + 12, 262 + sx_off * 0.6, 664 - 9 * r, 13) | P.mask_line(262 + sx_off * 0.6, 664 - 9 * r, gx - 8, gy + 6, 10)
-    near = P.mask_line(242 + sx_off, sho + 8, 274 + sx_off * 0.6, 660 - 11 * r, 15) | P.mask_line(274 + sx_off * 0.6, 660 - 11 * r, gx + 2, gy + 14, 12)
-    palm = P.mask_rrect(gx - 15, gy - 6, gx + 4, gy + 27, 7)
-    fingers = P.mask_rect(gx - 3, gy + 1, gx + 19, gy + 8) | P.mask_rect(gx - 3, gy + 10, gx + 19, gy + 17) | P.mask_rect(gx - 3, gy + 19, gx + 17, gy + 25)
-    sup = P.mask_rrect(gx - 10, gy + 24, gx + 15, gy + 38, 6)
-    thumb = P.mask_line(gx - 13, gy + 2, gx - 3, gy + 15, 6)
+    # ---- head: skull, jaw, nose, chin
+    head = P.mask_ellipse(hx, hy + tip * 0.4, 21, 26)
+    head |= P.mask_poly([(hx - 17, hy + 2 + tip), (hx - 6, hy + 23 + tip),
+                         (hx + 11, hy + 21 + tip), (hx + 17, hy + 2 + tip)])
+    head |= P.mask_poly([(hx + 18, hy - 2), (hx + 26, hy + 5), (hx + 24, hy + 10), (hx + 17, hy + 8)])
+    head |= P.mask_ellipse(hx + 11, hy + 20 + tip, 7, 5)          # chin
+    cap = P.mask_ellipse(hx - 1, hy - 19 + tip, 22, 12)
+    brim = P.mask_poly([(hx + 2, hy - 17 + tip), (hx + 31, hy - 13 + tip),
+                        (hx + 34, hy - 7 + tip), (hx + 2, hy - 9 + tip)])
+    muff = P.mask_ellipse(hx - 14, hy + 1 + tip, 9, 11)
+    band = P.mask_line(hx - 20, hy - 13 + tip, hx - 3, hy - 24 + tip, 3)
 
-    fig = legs | boots | torso | neck | head | cap | brim | muff | band | far | near | palm | fingers | sup | thumb
-    # ---- paint materials (no interior outlines)
+    # ---- neck, torso, shoulders
+    neck = P.mask_poly([(hx - 9, hy + 18 + tip), (hx + 8, hy + 20 + tip),
+                        (hx + 12 + sx, sho + 4), (hx - 12 + sx, sho + 4)])
+    torso = P.mask_poly([(hx - 42 + sx, sho + 5), (hx + 32 + sx, sho - 2),
+                         (hx + 44 + sx, hip - 20), (hx + 32, hip + 2),
+                         (hx - 32, hip + 2), (hx - 46 + sx, hip - 20)])
+    dlt = P.mask_ellipse(hx + 22 + sx, sho + 12, 15, 13)          # near deltoid
+
+    # ---- legs, boots
+    legs = P.mask_poly([(hx + 0, hip - 4), (hx + 28, hip - 4), (hx + 36, 916), (hx + 10, 916)])
+    back_leg = P.mask_poly([(hx - 30, hip - 4), (hx - 2, hip - 4), (hx - 4, 916), (hx - 34, 916)])
+    b1 = P.mask_rrect(hx - 48, 906, hx + 6, 946, 5) | P.mask_poly([(hx - 48, 930), (hx - 58, 946), (hx - 44, 946)])
+    b2 = P.mask_rrect(hx + 4, 906, hx + 60, 946, 5) | P.mask_poly([(hx + 60, 930), (hx + 70, 946), (hx + 56, 946)])
+    soles = P.mask_rect(hx - 58, 942, hx + 8, 950) | P.mask_rect(hx + 4, 942, hx + 70, 950)
+    boots = b1 | b2 | soles
+
+    # ---- arms: shoulder -> elbow -> wrist, both bent
+    gx, gy = 330, 620 - 8 * r
+    far_sh = (hx - 18 + sx, sho + 8)
+    far_el = (hx - 4 + sx * 0.5, sho + 70 - 6 * r)
+    far_wr = (gx - 20, gy + 26)
+    near_sh = (hx + 20 + sx, sho + 4)
+    near_el = (hx + 50 + sx * 0.5, sho + 66 - 8 * r)
+    near_wr = (gx - 10, gy + 12)
+    def limb(a0, a1, w0, w1, steps=14):
+        m = None
+        for i in range(steps + 1):
+            k = i / float(steps)
+            x = a0[0] + (a1[0] - a0[0]) * k
+            y = a0[1] + (a1[1] - a0[1]) * k
+            d = P.mask_disc(x, y, (w0 + (w1 - w0) * k) * 0.5)
+            m = d if m is None else (m | d)
+        return m
+    far = (limb(far_sh, far_el, 14, 12) | limb(far_el, far_wr, 12, 9) |
+           P.mask_disc(far_el[0], far_el[1], 7))
+    near = (limb(near_sh, near_el, 18, 15) | limb(near_el, near_wr, 15, 11) |
+            P.mask_disc(near_el[0], near_el[1], 9) |
+            P.mask_disc(near_sh[0], near_sh[1], 10))
+    fig = (legs | back_leg | boots | torso | dlt | neck | head | cap | brim | muff | band |
+           far | near)
+
+    # ---- materials
     P.paint(a, fig, SHIRT)
     P.paint(a, legs, JEAN)
-    P.paint(a, back_leg, (26, 32, 46))
-    P.paint(a, boots, (26, 24, 28))
-    P.paint(a, neck, SKIN)
+    P.paint(a, back_leg, JEAN_D)
+    P.paint(a, boots, (28, 26, 30))
+    P.paint(a, soles, (18, 17, 20))
+    P.paint(a, P.mask_rect(hx + 4, 906, hx + 6, 946), (14, 13, 16))
+    P.paint(a, P.mask_rect(hx - 52, 934, hx - 46, 944), (58, 54, 62))
+    P.paint(a, P.mask_rect(hx + 62, 934, hx + 68, 944), (48, 45, 52))
+    P.paint(a, neck, SKIN_D)
     P.paint(a, head, SKIN)
-    P.paint(a, cap | brim, CLOTH)
-    P.paint(a, muff | band, (32, 36, 44))
-    P.paint(a, far, (34, 42, 56))
-    P.paint(a, palm | fingers | thumb, SKIN)
-    P.paint(a, sup, (74, 46, 34))
-    P.paint(a, P.edge_bottom(sup) & sup, (54, 34, 26))
-    # ---- tonal shading inside the figure
-    P.paint(a, P.edge_bottom(fig) & fig, (22, 26, 38))
-    # elbow crease and sleeve cuff so the bent arm reads as a limb, not a bar
-    P.blend(a, P.mask_disc(274 + sx_off * 0.6, 660 - 11 * r, 9) & near, (28, 36, 50), 0.75)
-    P.blend(a, P.mask_disc(268 + sx_off * 0.6, 646 - 11 * r, 5) & near, (58, 70, 90), 0.45)
-    P.blend(a, P.mask_line(300 + sx_off * 0.3, 640 - 6 * r, 306 + sx_off * 0.3, 652 - 6 * r, 3) & near, (26, 32, 44), 0.8)
-    P.blend(a, P.mask_rect(196 + sx_off, 612 - 2 * r, 214 + sx_off, 618 - 2 * r) & torso, (54, 66, 86), 0.35)
-    P.paint(a, P.edge_left(fig) & fig, (20, 24, 34))
-    # shirt folds
-    for (x0, y0, x1, y1) in ((204, 686, 212, 782), (232, 678, 240, 758), (188, 726, 194, 792)):
-        P.blend(a, P.mask_line(x0, y0, x1, y1, 2) & torso, (26, 32, 46), 0.7)
-    # arm separation: shade under the near arm
-    P.blend(a, P.mask_line(246 + sx_off, sho + 18, 276 + sx_off * 0.6, 664 - 9 * r, 3), (26, 32, 46), 0.55)
-    # sleeve edge + forearm skin split
-    sleeve_end = (274 + sx_off * 0.6 + (gx + 2 - 274 - sx_off * 0.6) * 0.42, 660 - 11 * r + (gy + 14 - (660 - 11 * r)) * 0.42)
-    P.blend(a, P.mask_line(sleeve_end[0] - 8, sleeve_end[1] + 2, sleeve_end[0] + 8, sleeve_end[1] - 4, 3), (74, 88, 108), 0.8)
-    # face: eye, brow, cheek, jaw shade
-    P.paint(a, P.mask_rect(hx + 6, hy + 2, hx + 12, hy + 5), (32, 20, 18))
-    P.paint(a, P.mask_rect(hx + 9, hy + 3, hx + 10, hy + 4), (168, 122, 92))
-    P.paint(a, P.mask_rect(hx + 5, hy - 2, hx + 13, hy), (46, 30, 22))
-    P.blend(a, P.mask_rect(hx + 2, hy - 4, hx + 13, hy + 1), (34, 22, 18), 0.45)
-    P.blend(a, P.mask_ellipse(hx + 4, hy + 13, 8, 6), (72, 46, 34), 0.45)
-    P.blend(a, P.mask_rect(hx + 11, hy + 15, hx + 15, hy + 16), (56, 34, 26), 0.8)
+    P.paint(a, cap | brim, (38, 48, 62))
+    P.paint(a, muff | band, (30, 34, 42))
+    # the support arm lives behind the body: only the part outside the torso
+    # silhouette is drawn, so it never reads as a bar across the chest
+    far_vis = far & ~(torso | neck)
+    P.paint(a, far_vis, (30, 38, 50))
+    P.paint(a, P.edge_bottom(far_vis) & far_vis, (20, 26, 38))
+    P.outline(a, far_vis, (16, 20, 28))
+    # the near arm is the lit one: it reads as a sleeve against the jacket
+    P.paint(a, near, (52, 64, 82))
+    P.paint(a, P.edge_right(near) & near, (74, 88, 108))
+    P.paint(a, P.edge_bottom(near) & near, (32, 40, 54))
+    P.outline(a, near, (16, 20, 28))
+    P.blend(a, P.mask_disc(near_el[0], near_el[1], 5) & near, (28, 34, 46), 0.6)
+    # cuff at the wrist and the wrap of the fingers round the grip
+    P.blend(a, P.mask_line(near_wr[0] - 9, near_wr[1] + 7, near_wr[0] + 3, near_wr[1] - 5, 3) & near,
+            (86, 100, 120), 0.85)
+
+
+    # ---- jacket gradient: lit at the shoulders, falling into shadow at the hem
+    rows = np.clip((np.arange(P.H) - (sho - 4)) / float(hip - sho + 8), 0.0, 1.0)
+    shade = (1.20 - 0.42 * rows ** 1.25)[:, None, None]
+    sub = a.astype(np.float32)
+    sub = np.where((torso | dlt)[..., None], sub * shade, sub)
+    a[:] = np.clip(sub, 0, 255).astype(np.uint8)
+    P.paint(a, P.mask_poly([(hx - 16 + sx, sho + 2), (hx + 12 + sx, sho), (hx + 16 + sx, sho + 12),
+                            (hx - 18 + sx, sho + 14)]), SHIRT_L)     # collar
+    P.blend(a, P.mask_ellipse(hx + 20 + sx, sho + 8, 11, 7) & dlt, (86, 104, 126), 0.35)
+
+    # ---- jacket folds
+    for (x0, y0, x1, y1, w) in ((hx - 26, sho + 26, hx - 34, hip - 24, 2),
+                                (hx - 6, sho + 34, hx - 12, hip - 20, 2),
+                                (hx + 16, sho + 30, hx + 22, hip - 30, 3),
+                                (hx + 30, sho + 40, hx + 34, hip - 34, 2)):
+        P.blend(a, P.mask_line(x0, y0, x1, y1, w) & torso, SHIRT_D, 0.55)
+    P.blend(a, P.mask_line(hx - 20, sho + 18, hx - 4, sho + 30, 3) & torso, SHIRT_D, 0.40)
+    # arm separation and the sleeve cuff
+    P.blend(a, P.mask_line(*near_sh, *near_el, 4), (26, 32, 46), 0.35)
+    cuff = (near_el[0] + (near_wr[0] - near_el[0]) * 0.46, near_el[1] + (near_wr[1] - near_el[1]) * 0.46)
+    P.blend(a, P.mask_line(cuff[0] - 6, cuff[1] + 5, cuff[0] + 6, cuff[1] - 5, 3) & near, (74, 88, 108), 0.8)
+    # elbow creases
+    P.blend(a, P.mask_disc(near_el[0], near_el[1], 7) & near, (28, 36, 50), 0.55)
+    P.blend(a, P.mask_disc(far_el[0], far_el[1], 6) & far, (26, 32, 44), 0.55)
+
+    # ---- face, read at size
+    ey = hy - 3 + tip
+    P.paint(a, P.mask_rect(hx + 7, ey, hx + 13, ey + 4), (26, 16, 14))       # eye
+    P.paint(a, P.mask_rect(hx + 9, ey + 1, hx + 11, ey + 2), (176, 132, 100))  # catchlight
+    P.paint(a, P.mask_rect(hx + 5, ey - 5, hx + 14, ey - 3), (44, 28, 20))   # brow
+    P.blend(a, P.mask_rect(hx + 2, ey - 8, hx + 15, ey - 2), (34, 22, 18), 0.35)
+    P.blend(a, P.mask_ellipse(hx + 6, hy + 12 + tip, 8, 6), SKIN_D, 0.45)    # cheek hollow
+    P.blend(a, P.mask_ellipse(hx + 14, hy + 6 + tip, 5, 4), SKIN_L, 0.35)    # cheekbone
+    P.paint(a, P.mask_rect(hx + 9, hy + 13 + tip, hx + 16, hy + 14 + tip), (58, 34, 26))  # mouth
+    P.blend(a, P.mask_rect(hx + 4, hy + 17 + tip, hx + 17, hy + 23 + tip), (58, 36, 26), 0.45)  # jaw
+    P.blend(a, P.mask_ellipse(hx - 9, hy + 2 + tip, 4, 6), SKIN_D, 0.55)     # ear
     # cap seams + button
-    P.paint(a, P.mask_rect(hx - 3, hy - 17, hx + 1, hy - 14), (66, 80, 98))
-    P.blend(a, P.mask_line(hx - 10, hy - 14, hx - 6, hy - 2, 1) & cap, (34, 44, 58), 0.8)
-    P.blend(a, P.mask_line(hx + 2, hy - 15, hx + 1, hy - 3, 1) & cap, (34, 44, 58), 0.8)
-    # belt
-    P.paint(a, P.mask_rect(176, hip - 20, 252, hip - 8) & fig, (24, 22, 26))
-    P.paint(a, P.mask_rect(202, hip - 18, 218, hip - 10) & fig, (126, 104, 60))
-    # jeans creases
-    for (x0, y0, x1, y1) in ((240, 848, 252, 920), (196, 856, 204, 918), (228, 812, 240, 838)):
-        P.blend(a, P.mask_line(x0, y0, x1, y1, 2) & legs, (18, 22, 32), 0.6)
+    P.paint(a, P.mask_rect(hx - 3, hy - 29 + tip, hx + 1, hy - 26 + tip), (58, 72, 90))
+    P.blend(a, P.mask_line(hx - 10, hy - 26 + tip, hx - 6, hy - 12 + tip, 1) & cap, (30, 38, 52), 0.8)
+    P.blend(a, P.mask_line(hx + 4, hy - 27 + tip, hx + 3, hy - 12 + tip, 1) & cap, (30, 38, 52), 0.8)
+
+    # ---- belt with a buckle
+    P.paint(a, P.mask_rect(hx - 34, hip - 10, hx + 32, hip + 2) & fig, (22, 20, 24))
+    P.paint(a, P.mask_rect(hx - 2, hip - 8, hx + 12, hip) & fig, (134, 112, 64))
+    P.paint(a, P.mask_rect(hx + 1, hip - 7, hx + 9, hip - 1) & fig, (104, 86, 50))
+    for bx0 in (hx - 26, hx + 18):
+        P.paint(a, P.mask_rect(bx0, hip - 10, bx0 + 3, hip + 2) & fig, (34, 30, 30))
+
+    # ---- jeans: creases and the knee
+    P.blend(a, P.mask_disc(hx + 20, 852, 9) & legs, JEAN_L, 0.22)
+    P.blend(a, P.mask_disc(hx - 16, 848, 8) & back_leg, JEAN_D, 0.5)
+    for (x0, y0, x1, y1) in ((hx + 26, 800, hx + 30, 906), (hx + 12, 806, hx + 12, 904),
+                             (hx - 24, 802, hx - 26, 904)):
+        P.blend(a, P.mask_line(x0, y0, x1, y1, 2) & (legs | back_leg), (18, 22, 32), 0.55)
+    # ---- boots: toe cap, heel, lace shadow
+    P.blend(a, P.mask_rect(hx - 58, 942, hx + 70, 946) & boots, (44, 40, 46), 0.35)
+    P.paint(a, P.mask_rect(hx + 40, 936, hx + 60, 942) & boots, (44, 40, 44))
+    P.paint(a, P.mask_rect(hx - 56, 936, hx - 40, 942) & boots, (40, 36, 40))
+    P.blend(a, P.mask_rect(hx + 2, 908, hx + 20, 918) & boots, (44, 40, 46), 0.45)
+
     # ---- one outline around the whole silhouette
     P.outline(a, fig, (8, 8, 12))
+    P.paint(a, P.edge_left(fig) & fig, (18, 22, 32))
     # ---- warm rim light on the sun side
-    rim = (P.edge_right(fig) & fig)
-    P.blend(a, rim, RIM, 0.62)
-    P.blend(a, (P.edge_top(fig) & fig) & (cap | brim | head), (255, 216, 164), 0.42)
-    P.blend(a, (P.edge_right(palm | fingers) & (palm | fingers)), RIM, 0.5)
+    P.blend(a, P.edge_right(fig) & fig, RIM, 0.60)
+    P.blend(a, (P.edge_top(fig) & fig) & (cap | brim | head | dlt), (255, 216, 164), 0.40)
     return (gx, gy)
 
 
@@ -389,6 +464,29 @@ def _pistol(a, t, recoil=0.0):
     return T(46, -7)
 
 
+def _grip_fingers(a, recoil=0.0):
+    """The near hand is one shadowed mass over the grip: no separate outlined
+    fingers. A knuckle line, one finger line, and the thumb along the top."""
+    dy = -8 * recoil
+    SKIN, SKIN_L, SKIN_D = (98, 64, 46), (126, 86, 62), (66, 40, 28)
+    hand = P.mask_rrect(315, 612 + dy, 338, 636 + dy, 6)
+    hand |= P.mask_ellipse(321, 635 + dy, 10, 6)      # joins the wrist to the arm
+    P.paint(a, hand, (74, 46, 32))
+    P.blend(a, P.mask_rect(315, 612 + dy, 338, 622 + dy) & hand, (96, 62, 44), 0.55)
+    P.paint(a, P.edge_top(hand) & hand, (112, 74, 52))
+    P.paint(a, P.edge_right(hand) & hand, (60, 36, 24))
+    # one line for the knuckles, one for the top finger
+    P.paint(a, P.mask_rect(328, 616 + dy, 330, 634 + dy) & hand, (46, 26, 16))
+    P.paint(a, P.mask_rect(316, 622 + dy, 338, 624 + dy) & hand, (46, 26, 16))
+    # the thumb: thick, laid along the top of the grip, catching the sun
+    th = P.mask_line(316, 610 + dy, 332, 616 + dy, 6)
+    P.paint(a, th, (120, 84, 58))
+    P.paint(a, P.edge_top(th) & th, (168, 122, 86))
+    P.paint(a, P.edge_bottom(th) & th, (54, 32, 20))
+    P.paint(a, P.mask_rect(330, 612 + dy, 334, 616 + dy) & th, (190, 142, 100))
+    P.outline(a, th, (36, 20, 12))
+
+
 def draw(t, st=None):
     st = st or {}
     a = P.canvas((12, 14, 20))
@@ -402,6 +500,7 @@ def draw(t, st=None):
     _shadow(a, t)
     hand = _shooter(a, t, recoil, st.get("trigger", 0.0))
     muz = _pistol(a, t, recoil)
+    _grip_fingers(a, recoil)
     fl = st.get("flash", 0.0)
     if fl > 0.001:
         mx, my = muz[0] + 2, muz[1]

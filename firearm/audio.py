@@ -1,10 +1,33 @@
 """Music + sound design for the gun film. 48 kHz stereo, 50 s."""
+import os
 import numpy as np
 
 SR = 48000
 DUR = 50.0
 N = int(SR * DUR)
 rng = np.random.RandomState(11)
+
+
+# ---------------------------------------------------------------- the shot
+# The shot is a real recording, not a synthesised one:
+# "Meaty Gunshot" by freesound_community, Pixabay Content Licence
+# (free for commercial use, no attribution required)
+# https://pixabay.com/sound-effects/film-special-effects-meaty-gunshot-101257/
+# The file is trimmed of leading silence and peak-normalised to -1 dBFS.
+# Nothing else is done to it: no filtering, no compression, no pitch work.
+SHOT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "shot_meaty.wav")
+
+
+def real_shot():
+    import wave
+    with wave.open(SHOT_PATH, "rb") as w:
+        if w.getframerate() != SR:
+            raise SystemExit(f"shot file is {w.getframerate()} Hz, the mix is {SR} Hz")
+        n = w.getnframes()
+        x = np.frombuffer(w.readframes(n), dtype="<i2").astype(np.float64) / 32768.0
+        if w.getnchannels() > 1:
+            x = x.reshape(-1, w.getnchannels()).mean(axis=1)
+    return x
 
 
 # ---------------------------------------------------------------- primitives
@@ -151,33 +174,59 @@ def crash(dur=1.6, amp=1.0):
 
 
 # ---------------------------------------------------------------- sound design
+def _conv(x, h):
+    n = len(x) + len(h) - 1
+    nf = 1 << int(np.ceil(np.log2(n)))
+    return np.fft.irfft(np.fft.rfft(x, nf) * np.fft.rfft(h, nf), nf)[:len(x)]
+
+
 def gunshot(deep=False):
-    """A real-sounding shot: crack, blast body, low thump, tail."""
-    dur = 1.9 if not deep else 2.2
+    """A shot built the way a blast actually behaves: a single asymmetric
+    pressure spike, a broadband crack, a body that drops in pitch as the gas
+    expands, a sub thump, saturation for the harmonics that read as loud, and
+    a room tail from a short impulse response rather than a noise wash."""
+    dur = 2.6
     n = int(dur * SR)
     t = t_axis(n)
     out = np.zeros(n)
-    # supersonic crack
-    cr = band(noise(n), 1800, 14000) * np.exp(-t / 0.0035)
-    out += cr * 1.0
-    # blast body
-    body = band(noise(n), 180, 5200) * np.exp(-t / (0.055 if not deep else 0.075))
-    out += body * 0.95
-    # low thump
-    f = (58 if deep else 74) * np.exp(-t / 0.09) + 34
+
+    # 1. the pressure spike: one hard positive lobe, a smaller negative one
+    m = int(0.006 * SR)
+    tt = np.arange(m) / SR
+    spike = np.exp(-tt / 0.00028) - 0.62 * np.exp(-np.clip(tt - 0.0007, 0, None) / 0.0009)
+    spike[:int(0.0007 * SR)] = np.exp(-tt[:int(0.0007 * SR)] / 0.00028)
+    out[:m] += spike
+
+    # 2. crack: full-band noise, gone in a few tens of milliseconds
+    out += band(noise(n), 800, 21000) * np.exp(-t / (0.011 if not deep else 0.013)) * 0.90
+
+    # 3. blast body: everything from 150 Hz up, 80-120 ms
+    out += band(noise(n), 150, 7000) * np.exp(-t / (0.048 if not deep else 0.062)) * 0.55
+
+    # 4. the boom: a pitch that falls as the gas expands
+    f = (52 if not deep else 44) + (96 if not deep else 80) * np.exp(-t / 0.042)
     ph = 2 * np.pi * np.cumsum(f) / SR
-    out += np.sin(ph) * np.exp(-t / (0.19 if not deep else 0.26)) * 0.9
-    # mid punch
-    out += band(noise(n), 400, 1400) * np.exp(-t / 0.12) * 0.45
-    # barrel ring
-    out += np.sin(2 * np.pi * (1180 if not deep else 940) * t) * np.exp(-t / 0.09) * 0.10
-    # tail with slap reflections
-    tail = band(noise(n), 220, 2600)
-    for dly, g in ((0.055, 0.30), (0.13, 0.18), (0.24, 0.10)):
-        k = int(dly * SR)
-        tail[k:] += band(noise(n - k), 200, 1800) * g
-    out += tail * np.exp(-t / 0.55) * 0.30
-    return out
+    out += np.sin(ph) * np.exp(-t / (0.055 if not deep else 0.075)) * 0.55
+
+    # 5. sub pressure under the boom
+    out += band(noise(n), 22, 95) * np.exp(-t / (0.070 if not deep else 0.090)) * 0.22
+
+    # 6. saturation: the harmonics that make it read as loud rather than as noise
+    out = np.tanh(out * 1.9) / 1.9
+
+    # 7. room: a short impulse response with early slap off the side walls
+    ir_n = int((0.95 if deep else 0.72) * SR)
+    irt = np.arange(ir_n) / SR
+    ir = rng.randn(ir_n) * np.exp(-irt / (0.26 if deep else 0.20))
+    ir = band(ir, 110, 4200 if not deep else 3400)
+    for dly, g in ((0.009, 0.60), (0.016, 0.42), (0.027, 0.32), (0.041, 0.22), (0.058, 0.15)):
+        ir[int(dly * SR)] += g
+    ir /= np.sqrt(np.sum(ir ** 2)) + 1e-9
+    out += _conv(out, ir) * (0.32 if not deep else 0.40)
+
+    # 8. gentle top-end roll-off so it does not read as white noise
+    out = band(out, None, 15000, soft=0.12)
+    return out / (np.max(np.abs(out)) + 1e-9) * 0.92
 
 
 def metal_click(amp=1.0, f=3200):
@@ -339,9 +388,12 @@ def build():
     place(mix, wind(5.0, 0.09), 45.2, 1.0, -0.2)
     for tt in (1.1, 2.4, 47.4, 48.9):
         place(mix, chirp(0.10), tt, 1.0, 0.35 if tt < 10 else 0.2)
-    place(mix, gunshot(False), 3.40, 0.95, 0.05)
+    SHOT = real_shot()
+    place(mix, SHOT, 3.40, 0.95, 0.05)
+    _keep_shot_low(SHOT, 3.40, 0.95, 0.05)
     place(mix, case_tinkle(0.20), 4.25, 1.0, 0.45)
-    place(mix, gunshot(True), 34.60, 1.0, 0.0)
+    place(mix, SHOT, 34.60, 1.0, 0.0)
+    _keep_shot_low(SHOT, 34.60, 1.0, 0.0)
     place(mix, metal_click(0.30, 2800), 8.15, 1.0, 0.1)     # hammer falls
     place(mix, metal_click(0.22, 3600), 8.85, 1.0, 0.1)     # pin hits
     place(mix, metal_click(0.16, 1500), 11.00, 1.0, 0.0)    # primer pops
@@ -366,9 +418,29 @@ def build():
     return mix, sfx
 
 
+_SHOT_LOW = []
+
+
+def _keep_shot_low(sig, t0, gain, pan):
+    """The master high-passes everything at 35 Hz. The shot is the one sound
+    whose bottom octave has to survive, so its removed band is kept here and
+    added back under the shot alone."""
+    l = np.sqrt((1 - pan) / 2)
+    r = np.sqrt((1 + pan) / 2)
+    st = np.zeros((2, N))
+    i0 = int(t0 * SR)
+    m = min(len(sig), N - i0)
+    st[0, i0:i0 + m] = sig[:m] * gain * l * 1.414
+    st[1, i0:i0 + m] = sig[:m] * gain * r * 1.414
+    low = np.stack([band(st[0], 35, None), band(st[1], 35, None)])
+    _SHOT_LOW.append(st - low)
+
+
 def master(mix, sfx):
     # gentle low shelf cut and high cut
     out = np.stack([band(mix[0] + sfx[0], 35, 15000), band(mix[1] + sfx[1], 35, 15000)])
+    for keep in _SHOT_LOW:
+        out = out + keep
     # soft-knee limiting so the shot keeps its punch without crushing the music
     peak = np.max(np.abs(out))
     out = out / max(peak, 1e-9)
