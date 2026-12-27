@@ -41,8 +41,12 @@ jobs:
         env:
           FILM_LANG: ${{ inputs.lang }}
         run: |
+          set -euo pipefail
           python render.py --plan "${{ inputs.film }}" "${{ inputs.shards }}" | tee plan.json
-          echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
+          matrix=$(jq -c .matrix plan.json)
+          test -n "$matrix"
+          test "$matrix" != "null"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "fps=$(jq -r .fps plan.json)" >> "$GITHUB_OUTPUT"
           echo "frames=$(jq -r .frames plan.json)" >> "$GITHUB_OUTPUT"
           echo "audio=$(jq -r .audio plan.json)" >> "$GITHUB_OUTPUT"
