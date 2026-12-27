@@ -53,6 +53,14 @@ Open before render:
    concat, mux audio_master.wav, verify 50.000 s, loop diff, -14 LUFS, frames sheet.
 5. v2 to parent with frames sheet + honest weakest-element note. No upload.
 
+## 27 Dec 14:47 — Arabic cut
+
+- `FILM_LANG=ar` selects the Arabic (fusha) caption set and question card. Approved line for line by Mostafa before any render.
+- `film.py`: `CAPTIONS_EN` / `CAPTIONS_AR` (same 18 timings), `QUESTION_EN` / `QUESTION_AR`, `LANG`, `RTL`.
+- `caption.py`: RTL path for `draw_text_block` and `draw_question` — words laid out right to left, each drawn with `direction="rtl"`, `language="ar"`, Noto Sans Arabic Bold; plate and gold word measured with RTL metrics.
+- Picture, music, shot, loop and length are untouched: the two cuts differ only in type.
+- Verified on rendered frames at 1.0, 8.0, 20.0, 27.0, 34.7, 47.5 s: shaping, word order, gold word and plate all correct.
+
 ## Builds (git, no remote)
 
 - `209e8af` — v2 render-ready. Frozen: the build the parent approved the level of.
