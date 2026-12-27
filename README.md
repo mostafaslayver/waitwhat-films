@@ -12,6 +12,7 @@ python render.py --list
 | film | source | length |
 |---|---|---|
 | `firearm` | `firearm/` (px, range, gun, caption, film, audio) | 50 s, 60 fps, 3000 frames |
+| `fireworks` | `fireworks/` (film, strings, pal, fx, scene, props, crowd, audio, build, segment) | 48 s, 30 fps, 1440 frames |
 | `mosquito` | `film5.py` (with `film2.py`, `clip_hi.py`) | 30 s, 30 fps, 900 frames |
 | `mosquito-v1` | `film4.py` | 30 s, 30 fps, 900 frames |
 | `paperclip` | `film2.py`, `clip_hi.py` | 31 s, 30 fps, 930 frames |
@@ -39,6 +40,17 @@ The film is always at the same URL:
 https://github.com/mostafaslayver/waitwhat-films/releases/download/latest-<film>/<film>.mp4
 ```
 
+## Language cuts
+
+`lang` is `en` or `ar`. The English cut publishes as `latest-<film>`, any other cut as
+`latest-<film>-<lang>`, with the file named `<film>_<LANG>.mp4`.
+
+Arabic captions need Noto Sans Arabic Bold at
+`/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf`. `fireworks/` ships its own copy and
+the workflow installs it in the plan, segment and film jobs: the plan step builds the film
+object and measures the Arabic caption lines before a single frame is drawn, so it needs the
+font too.
+
 ## Adding a film
 
 1. Drop the film's modules in a folder named after the film, or at the repo root.
@@ -50,3 +62,14 @@ https://github.com/mostafaslayver/waitwhat-films/releases/download/latest-<film>
 
 Frames are drawn at the film's own canvas and nearest-neighbour scaled to 1080x1920 on
 the way out, so the pixel grid stays crisp.
+
+## Films not in this repo yet
+
+Published before this repo existed, sources not kept. Not being rebuilt; each goes in only
+if its package comes back:
+
+brain-myth pilot, glow stick, candle, onion, straw, mirror, lightning, ice, volcano,
+Mpemba (EN + AR), zipper.
+
+Every new film from here on is added here first and rendered on Actions in both language
+cuts before it goes anywhere else.
