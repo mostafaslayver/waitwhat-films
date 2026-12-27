@@ -8,6 +8,11 @@ on:
         type: choice
         options: [firearm, mosquito, mosquito-v1, paperclip]
         default: firearm
+      lang:
+        description: "Language cut"
+        type: choice
+        options: [en, ar]
+        default: en
       shards:
         description: "Parallel frame jobs"
         default: "6"
@@ -16,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: render-${{ inputs.film }}
+  group: render-${{ inputs.film }}-${{ inputs.lang }}
   cancel-in-progress: false
 
 jobs:
@@ -35,6 +40,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Plan the frame shards
         id: plan
+        env:
+          FILM_LANG: ${{ inputs.lang }}
         run: |
           python render.py --plan "${{ inputs.film }}" "${{ inputs.shards }}" | tee plan.json
           echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
@@ -56,16 +63,18 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-noto-core
       - run: pip install -r requirements.txt
       - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
+        env:
+          FILM_LANG: ${{ inputs.lang }}
         run: |
           out=$(printf "seg_%05d.mp4" ${{ matrix.start }})
           python render.py "${{ inputs.film }}" ${{ matrix.start }} ${{ matrix.end }} "$out"
           ls -lh "$out"
       - uses: actions/upload-artifact@v4
         with:
-          name: seg-${{ matrix.start }}
+          name: seg-${{ inputs.lang }}-${{ matrix.start }}
           path: seg_*.mp4
           retention-days: 3
 
@@ -80,11 +89,11 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
       - run: pip install -r requirements.txt
       - uses: actions/download-artifact@v4
         with:
-          pattern: seg-*
+          pattern: seg-${{ inputs.lang }}-*
           merge-multiple: true
           path: segments
       - name: Concatenate the segments
@@ -111,10 +120,15 @@ jobs:
       - name: Build and mux the music
         env:
           FILM: ${{ inputs.film }}
+          LANG_CODE: ${{ inputs.lang }}
           FRAMES: ${{ needs.plan.outputs.frames }}
           HAS_AUDIO: ${{ needs.plan.outputs.audio }}
+          FILM_LANG: ${{ inputs.lang }}
         run: |
           set -euo pipefail
+          LANGUC=$(printf '%s' "$LANG_CODE" | tr 'a-z' 'A-Z')
+          OUT="${FILM}_${LANGUC}.mp4"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
           wav=""
           if [ "$HAS_AUDIO" = "true" ]; then
             wav=$(python render.py --audio "$FILM" | tail -1)
@@ -125,27 +139,34 @@ jobs:
           if [ -n "$wav" ] && [ -f "$wav" ]; then
             echo "muxing $wav"
             ffmpeg -y -v error -i video_silent.mp4 -i "$wav" -c:v copy -c:a aac -b:a 192k \
-              -shortest -movflags +faststart "$FILM.mp4"
+              -shortest -movflags +faststart "$OUT"
           else
             echo "no audio for $FILM"
-            ffmpeg -y -v error -i video_silent.mp4 -c copy -movflags +faststart "$FILM.mp4"
+            ffmpeg -y -v error -i video_silent.mp4 -c copy -movflags +faststart "$OUT"
           fi
           got=$(ffprobe -v error -count_frames -select_streams v:0 \
-            -show_entries stream=nb_read_frames -of csv=p=0 "$FILM.mp4")
-          echo "final: $got frames, $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILM.mp4") s"
+            -show_entries stream=nb_read_frames -of csv=p=0 "$OUT")
+          echo "final: $OUT, $got frames, $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT") s"
           test "$got" -eq "$FRAMES"
-          ls -lh "$FILM.mp4"
+          ls -lh "$OUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: film-${{ inputs.film }}
-          path: ${{ inputs.film }}.mp4
+          name: film-${{ inputs.film }}-${{ inputs.lang }}
+          path: ${{ env.OUT }}
           retention-days: 14
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           FILM: ${{ inputs.film }}
+          LANG_CODE: ${{ inputs.lang }}
         run: |
-          gh release delete "latest-$FILM" --yes --cleanup-tag || true
-          gh release create "latest-$FILM" "$FILM.mp4" \
-            --title "$FILM - latest render" \
+          set -euo pipefail
+          if [ "$LANG_CODE" = "en" ]; then
+            TAG="latest-$FILM"
+          else
+            TAG="latest-$FILM-$LANG_CODE"
+          fi
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$OUT" \
+            --title "$FILM ($LANG_CODE) - latest render" \
             --notes "auto render, run ${{ github.run_number }}"
