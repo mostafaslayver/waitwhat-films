@@ -1,0 +1,9 @@
+*.wav
+*.mp4
+frames/
+segments/
+__pycache__/
+*.pyc
+plan.json
+concat.txt
+video_silent.mp4
