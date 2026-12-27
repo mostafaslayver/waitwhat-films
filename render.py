@@ -44,7 +44,7 @@ def _plain(M, i):
 # name -> where the module lives, its fps, and the adapter that turns a frame index
 # into a picture
 FILMS = {
-    "firearm": dict(pkg="firearm", module="film", fps=60, crf=20, render=_plain,
+    "firearm": dict(pkg="firearm", module="film", fps=60, crf=19, render=_plain,
                     audio=dict(cmd=["python3", "firearm/audio.py"], out="firearm/mix.wav",
                                master=dict(filter="volume=5.2dB,alimiter=limit=0.816:level=disabled",
                                            out="firearm/audio_master.wav"))),
