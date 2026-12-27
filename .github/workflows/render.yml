@@ -1,55 +1,140 @@
 name: render
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      film:
+        description: "Film to render (python render.py --list)"
+        type: choice
+        options: [firearm, mosquito, mosquito-v1, paperclip]
+        default: firearm
+      shards:
+        description: "Parallel frame jobs"
+        default: "6"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render-${{ inputs.film }}
+  cancel-in-progress: false
 
 jobs:
-  frames:
+  plan:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { start: 0,   end: 225 }
-          - { start: 225, end: 450 }
-          - { start: 450, end: 675 }
-          - { start: 675, end: 900 }
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      fps: ${{ steps.plan.outputs.fps }}
+      frames: ${{ steps.plan.outputs.frames }}
+      audio: ${{ steps.plan.outputs.audio }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Plan the frame shards
+        id: plan
+        run: |
+          python render.py --plan "${{ inputs.film }}" "${{ inputs.shards }}" | tee plan.json
+          echo "matrix=$(jq -c .matrix plan.json)" >> "$GITHUB_OUTPUT"
+          echo "fps=$(jq -r .fps plan.json)" >> "$GITHUB_OUTPUT"
+          echo "frames=$(jq -r .frames plan.json)" >> "$GITHUB_OUTPUT"
+          echo "audio=$(jq -r .audio plan.json)" >> "$GITHUB_OUTPUT"
+
+  segments:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fonts
+        run: |
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ||
+            { sudo apt-get update -qq && sudo apt-get install -y fonts-dejavu-core; }
       - run: pip install -r requirements.txt
       - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
-        run: python render.py ${{ matrix.start }} ${{ matrix.end }} frames
+        run: |
+          out=$(printf "seg_%05d.mp4" ${{ matrix.start }})
+          python render.py "${{ inputs.film }}" ${{ matrix.start }} ${{ matrix.end }} "$out"
+          ls -lh "$out"
       - uses: actions/upload-artifact@v4
         with:
-          name: frames-${{ matrix.start }}
-          path: frames
+          name: seg-${{ matrix.start }}
+          path: seg_*.mp4
           retention-days: 3
 
   film:
-    needs: frames
+    needs: [plan, segments]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: actions/download-artifact@v4
         with:
-          pattern: frames-*
+          pattern: seg-*
           merge-multiple: true
-          path: frames
-      - name: Encode
+          path: segments
+      - name: Concatenate the segments
+        env:
+          FPS: ${{ needs.plan.outputs.fps }}
+          FRAMES: ${{ needs.plan.outputs.frames }}
         run: |
-          ffmpeg -y -v error -framerate 30 -i frames/%05d.png -c:v libx264 -pix_fmt yuv420p -crf 20 -preset medium -movflags +faststart mosquito.mp4
-          ls -l mosquito.mp4
+          set -euo pipefail
+          ls -l segments
+          : > concat.txt
+          for f in $(ls segments/seg_*.mp4 | sort); do echo "file '$PWD/$f'" >> concat.txt; done
+          cat concat.txt
+          ffmpeg -y -v error -f concat -safe 0 -i concat.txt -c copy video_silent.mp4
+          got=$(ffprobe -v error -count_frames -select_streams v:0 \
+            -show_entries stream=nb_read_frames -of csv=p=0 video_silent.mp4)
+          echo "video: $got frames, $FRAMES expected at $FPS fps"
+          test "$got" -eq "$FRAMES"
+      - name: Build and mux the music
+        env:
+          FILM: ${{ inputs.film }}
+          FRAMES: ${{ needs.plan.outputs.frames }}
+          HAS_AUDIO: ${{ needs.plan.outputs.audio }}
+        run: |
+          set -euo pipefail
+          wav=""
+          if [ "$HAS_AUDIO" = "true" ]; then
+            wav=$(python render.py --audio "$FILM" | tail -1)
+          fi
+          if [ -z "$wav" ] || [ ! -f "$wav" ]; then
+            wav=$(ls audio/$FILM.* 2>/dev/null | head -1 || true)
+          fi
+          if [ -n "$wav" ] && [ -f "$wav" ]; then
+            echo "muxing $wav"
+            ffmpeg -y -v error -i video_silent.mp4 -i "$wav" -c:v copy -c:a aac -b:a 192k \
+              -shortest -movflags +faststart "$FILM.mp4"
+          else
+            echo "no audio for $FILM"
+            ffmpeg -y -v error -i video_silent.mp4 -c copy -movflags +faststart "$FILM.mp4"
+          fi
+          got=$(ffprobe -v error -count_frames -select_streams v:0 \
+            -show_entries stream=nb_read_frames -of csv=p=0 "$FILM.mp4")
+          echo "final: $got frames, $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$FILM.mp4") s"
+          test "$got" -eq "$FRAMES"
+          ls -lh "$FILM.mp4"
       - uses: actions/upload-artifact@v4
         with:
-          name: film
-          path: mosquito.mp4
+          name: film-${{ inputs.film }}
+          path: ${{ inputs.film }}.mp4
+          retention-days: 14
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          FILM: ${{ inputs.film }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest mosquito.mp4 --title "latest render" --notes "auto render run ${{ github.run_number }}"
+          gh release delete "latest-$FILM" --yes --cleanup-tag || true
+          gh release create "latest-$FILM" "$FILM.mp4" \
+            --title "$FILM - latest render" \
+            --notes "auto render, run ${{ github.run_number }}"
