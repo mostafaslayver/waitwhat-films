@@ -4,9 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       film:
-        description: "Film to render (python render.py --list)"
-        type: choice
-        options: [firearm, mosquito, mosquito-v1, paperclip]
+        description: "Film to render: firearm | mosquito | mosquito-v1 | paperclip (python render.py --list)"
         default: firearm
       lang:
         description: "Language cut"
@@ -64,6 +62,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-noto-core
+      - name: Arabic font
+        run: |
+          dst=/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf
+          if [ ! -f "$dst" ] && [ -f fireworks/NotoSansArabic-Bold.ttf ]; then
+            sudo mkdir -p "$(dirname "$dst")"
+            sudo cp fireworks/NotoSansArabic-Bold.ttf "$dst"
+          fi
+          ls -l "$dst"
       - run: pip install -r requirements.txt
       - name: Render frames ${{ matrix.start }}-${{ matrix.end }}
         env:
@@ -111,12 +117,20 @@ jobs:
             -show_entries stream=nb_read_frames -of csv=p=0 video_silent.mp4)
           echo "video: $got frames, $FRAMES expected at $FPS fps"
           test "$got" -eq "$FRAMES"
-      - name: Restore the recorded gunshot
+      - name: Restore recorded audio stored as base64
         run: |
-          if [ -f firearm/assets/shot_meaty.wav.b64 ]; then
-            base64 -d firearm/assets/shot_meaty.wav.b64 > firearm/assets/shot_meaty.wav
-            echo "7f8a4896e7ddde699f29abe547e7a94dbda70096057ae05da1b29b7cf6833761  firearm/assets/shot_meaty.wav" | sha256sum -c -
-          fi
+          set -euo pipefail
+          # GitHub's web uploader refuses wav files, so recorded audio lives in the repo
+          # base64-encoded next to where the film expects it. Decode every one, and check
+          # it against a .sha256 sidecar when the film ships one.
+          for b64 in $(find . -name '*.wav.b64' -not -path './.git/*'); do
+            out="${b64%.b64}"
+            base64 -d "$b64" > "$out"
+            echo "restored $out, $(wc -c <"$out") bytes"
+            if [ -f "$out.sha256" ]; then
+              sha256sum -c "$out.sha256"
+            fi
+          done
       - name: Build and mux the music
         env:
           FILM: ${{ inputs.film }}
