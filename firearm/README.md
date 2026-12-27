@@ -1,0 +1,66 @@
+# Gun mechanism film — source
+
+Pixel-art explainer Short: what happens inside a pistol between the trigger and
+the bullet leaving the barrel. 1080x1920, 60 fps, 3000 frames, 50.0 s.
+
+## Files
+
+| file | role |
+| --- | --- |
+| `px.py` | pixel primitives and palette. Canvas is 540x960 art pixels, `SCALE = 2`, so the output is 1080x1920. |
+| `range.py` | the shooting-range scene (opening and closing). |
+| `gun.py` | the pistol cutaway and the three detail panels: primer, cartridge/gas, rifling. |
+| `caption.py` | caption blocks and the opening question card. |
+| `film.py` | timeline, stage routing, transitions, captions, `frame(t)`. |
+| `audio.py` | builds the soundtrack (music + foley), writes `audio_master.wav`. |
+| `render.py` | renders a frame range to an mp4 segment. |
+| `STATE.md` | running notes on what is done and what is open. |
+
+## Requirements
+
+Python 3, numpy, Pillow. ffmpeg for the encode and the audio mux.
+
+## Render
+
+```
+python3 render.py OUT.mp4 [CRF] [F0] [F1]
+```
+
+Renders frames `F0` to `F1` (exclusive) of the 3000-frame timeline into a
+video-only mp4. Defaults: CRF 20, the whole film.
+
+The film is 50 s, so a full render is 3000 frames. Shard it and concatenate:
+
+```
+python3 render.py seg0.mp4 20    0  500
+python3 render.py seg1.mp4 20  500 1000
+python3 render.py seg2.mp4 20 1000 1500
+python3 render.py seg3.mp4 20 1500 2000
+python3 render.py seg4.mp4 20 2000 2500
+python3 render.py seg5.mp4 20 2500 3000
+printf "file 'seg0.mp4'\nfile 'seg1.mp4'\nfile 'seg2.mp4'\nfile 'seg3.mp4'\nfile 'seg4.mp4'\nfile 'seg5.mp4'\n" > list.txt
+ffmpeg -f concat -safe 0 -i list.txt -c copy video_silent.mp4
+```
+
+Six shards of 500 frames. Use `-g 60` (keyint 60) on the encode so the shards
+join cleanly and the loop point is a keyframe.
+
+## Audio
+
+`audio.py` writes `audio_master.wav` (48 kHz stereo, exactly 50.0 s). Mux after
+the video is concatenated:
+
+```
+ffmpeg -i video_silent.mp4 -i audio_master.wav -c:v copy -c:a aac -b:a 192k \
+       -shortest gun_EN.mp4
+```
+
+The film loops: the last frame and the first frame are the same composition, so
+the mux must not add silence at either end.
+
+## Where it renders
+
+The delivery render runs on GitHub Actions, not on a workstation. The job
+checks out the commit, runs the six shards, concatenates, muxes the audio and
+uploads the mp4 as an artifact. Everything here is portable: no absolute paths,
+no local assets outside this directory.
