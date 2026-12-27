@@ -13,8 +13,10 @@ scaled to the 1080x1920 delivery size.
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
+import types
 
 import numpy as np
 from PIL import Image
@@ -41,6 +43,26 @@ def _plain(M, i):
     return M.frame(i / float(M.FPS))
 
 
+def _fireworks_frame(M, i):
+    return M.render(i / float(M.FPS))
+
+
+def _fireworks_lang(pkg_dir):
+    """strings.py picks the language with a module-level LANG, and film.py reads it at
+    import time, so load strings with the language we were asked for before film.py
+    imports it."""
+    lang = os.environ.get("FILM_LANG", "en").strip().lower()
+    path = os.path.join(pkg_dir, "strings.py")
+    src = open(path).read()
+    src, n = re.subn(r"^LANG\s*=\s*'[^']*'[ \t]*$", "LANG = %r" % lang, src, count=1, flags=re.M)
+    if n != 1:
+        sys.exit("could not set LANG in %s" % path)
+    mod = types.ModuleType("strings")
+    mod.__file__ = path
+    exec(compile(src, path, "exec"), mod.__dict__)
+    sys.modules["strings"] = mod
+
+
 # name -> where the module lives, its fps, and the adapter that turns a frame index
 # into a picture
 FILMS = {
@@ -48,6 +70,16 @@ FILMS = {
                     audio=dict(cmd=["python3", "firearm/audio.py"], out="firearm/mix.wav",
                                master=dict(filter="volume=5.2dB,alimiter=limit=0.816:level=disabled",
                                            out="firearm/audio_master.wav"))),
+    "fireworks": dict(pkg="fireworks", module="film", fps=30, crf=18, render=_fireworks_frame,
+                      setup=_fireworks_lang, prepare=lambda M: M.get_film(),
+                      audio=dict(cmd=["python3", "-c",
+                                      "import sys; sys.path.insert(0, 'fireworks'); "
+                                      "import build; build.make_audio('fireworks/mix.wav')"],
+                                 out="fireworks/mix.wav",
+                                 master=dict(filter="volume=1.8dB,aresample=192000,"
+                                                    "alimiter=limit=0.60:attack=0.1:release=80:level=false,"
+                                                    "aresample=48000",
+                                             out="fireworks/audio_master.wav"))),
     "mosquito": dict(module="film5", fps=30, render=_mosquito),
     "mosquito-v1": dict(module="film4", fps=30, render=_mosquito_v1),
     "paperclip": dict(module="film2", fps=30, render=_paperclip),
@@ -60,9 +92,20 @@ def _load(name):
     spec = FILMS[name]
     if spec.get("pkg"):
         p = os.path.join(ROOT, spec["pkg"])
-        if p not in sys.path:
-            sys.path.insert(0, p)
-    return importlib.import_module(spec["module"]), spec
+        if p in sys.path:
+            sys.path.remove(p)
+        sys.path.insert(0, p)
+        # film packages use plain module names (film, pal, ...), so drop any module of
+        # the same name left behind by another film before importing this one
+        for f in sorted(os.listdir(p)):
+            if f.endswith(".py"):
+                sys.modules.pop(f[:-3], None)
+        if spec.get("setup"):
+            spec["setup"](p)
+    M = importlib.import_module(spec["module"])
+    if spec.get("prepare"):
+        spec["prepare"](M)
+    return M, spec
 
 
 def frame_count(M, spec):
