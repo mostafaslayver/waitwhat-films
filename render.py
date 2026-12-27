@@ -46,7 +46,7 @@ def _plain(M, i):
 FILMS = {
     "firearm": dict(pkg="firearm", module="film", fps=60, crf=20, render=_plain,
                     audio=dict(cmd=["python3", "firearm/audio.py"], out="firearm/mix.wav",
-                               master=dict(filter="volume=5.2dB,alimiter=limit=0.85:level=disabled",
+                               master=dict(filter="volume=5.2dB,alimiter=limit=0.816:level=disabled",
                                            out="firearm/audio_master.wav"))),
     "mosquito": dict(module="film5", fps=30, render=_mosquito),
     "mosquito-v1": dict(module="film4", fps=30, render=_mosquito_v1),
