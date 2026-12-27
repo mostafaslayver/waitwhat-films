@@ -102,6 +102,12 @@ jobs:
             -show_entries stream=nb_read_frames -of csv=p=0 video_silent.mp4)
           echo "video: $got frames, $FRAMES expected at $FPS fps"
           test "$got" -eq "$FRAMES"
+      - name: Restore the recorded gunshot
+        run: |
+          if [ -f firearm/assets/shot_meaty.wav.b64 ]; then
+            base64 -d firearm/assets/shot_meaty.wav.b64 > firearm/assets/shot_meaty.wav
+            echo "7f8a4896e7ddde699f29abe547e7a94dbda70096057ae05da1b29b7cf6833761  firearm/assets/shot_meaty.wav" | sha256sum -c -
+          fi
       - name: Build and mux the music
         env:
           FILM: ${{ inputs.film }}
