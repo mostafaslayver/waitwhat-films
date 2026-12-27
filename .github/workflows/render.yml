@@ -36,6 +36,14 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
+      - name: Arabic font
+        run: |
+          dst=/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf
+          if [ ! -f "$dst" ] && [ -f fireworks/NotoSansArabic-Bold.ttf ]; then
+            sudo mkdir -p "$(dirname "$dst")"
+            sudo cp fireworks/NotoSansArabic-Bold.ttf "$dst"
+          fi
+          ls -l "$dst"
       - name: Plan the frame shards
         id: plan
         env:
