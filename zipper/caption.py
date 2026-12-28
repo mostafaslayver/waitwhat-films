@@ -59,18 +59,19 @@ def _font(size):
 
 
 # ---------------------------------------------------------------- plate
-def plate(a, x0, y0, x1, y1, alpha=PLATE_A, edge=EDGE):
+def plate(a, x0, y0, x1, y1, alpha=1.0, edge=None):
+    """A solid dark bar behind the type, no outline: the earlier films set the
+    caption on a filled bar and a thin box round it read as another wireframe."""
     x0, y0 = max(0, int(x0)), max(0, int(y0))
     x1, y1 = min(W, int(x1)), min(H, int(y1))
     if x1 <= x0 or y1 <= y0:
         return
+    if alpha >= 0.999:
+        a[y0:y1, x0:x1] = np.array(PLATE, np.uint8)
+        return
     sub = a[y0:y1, x0:x1].astype(np.float32)
     a[y0:y1, x0:x1] = np.clip(sub * (1 - alpha) + np.array(PLATE, np.float32) * alpha,
                               0, 255).astype(np.uint8)
-    a[y0, x0:x1] = np.array(edge, np.uint8)
-    a[y1 - 1, x0:x1] = np.array(edge, np.uint8)
-    a[y0:y1, x0] = np.array(edge, np.uint8)
-    a[y0:y1, x1 - 1] = np.array(edge, np.uint8)
 
 
 # ---------------------------------------------------------------- latin

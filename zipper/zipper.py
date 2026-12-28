@@ -50,11 +50,7 @@ def _grade(a, s=1.0):
 
 
 def _bg(a, t, glow_at=None, glow_amt=0.0, top_fade=140):
-    a[:] = np.array((15, 18, 26), np.uint8)
-    for x in range(0, P.W, 36):
-        P.blend(a, P.mask_rect(x, 0, x + 1, P.H), (27, 34, 46), 0.5)
-    for y in range(0, P.H, 36):
-        P.blend(a, P.mask_rect(0, y, P.W, y + 1), (27, 34, 46), 0.5)
+    a[:] = np.array((10, 12, 17), np.uint8)
     yy, xx = np.mgrid[0:P.H, 0:P.W]
     d = np.sqrt(((xx - 270) / 420.0) ** 2 + ((yy - 520) / 640.0) ** 2)
     a[:] = np.clip(a.astype(np.float32) * (1.0 - 0.45 * np.clip(d, 0, 1)[..., None]), 0, 255).astype(np.uint8)
@@ -86,15 +82,29 @@ def _vgrad_on(a, m, c_top, c_bot, alpha=0.6):
 
 
 def hatch(a, m, color=(120, 136, 158), step=7, alpha=0.24, slope=-1):
-    yy, xx = np.mgrid[0:P.H, 0:P.W]
-    P.blend(a, m & (((xx + slope * yy) % step) == 0), color, alpha)
+    """Retired: hatching put hairlines across solid parts and the frame read as a
+    wireframe. Kept as a no-op so the call sites stay readable."""
+    return
+
+
+# two value families: the body is a dark matte mass, the mechanism is the only
+# bright metal in frame. Three tones each, plus one outline around the silhouette.
+BODY_B, BODY_H, BODY_D, BODY_E = (54, 62, 78), (88, 100, 120), (20, 23, 30), (6, 7, 10)
+MECH_B, MECH_H, MECH_D, MECH_E = (156, 168, 188), (232, 238, 248), (72, 82, 100), (10, 12, 18)
+# spring steel: a dark strip with one lit edge along its top curve, not a wire
+SPR_B, SPR_H, SPR_D, SPR_E = (62, 70, 86), (168, 178, 196), (30, 34, 44), (8, 9, 13)
+TAB_B, TAB_H, TAB_D = (118, 128, 146), (206, 214, 228), (58, 66, 82)
 
 
 def _metal(a, m, base=ST_M, hi=ST_H, lo=ST_D, edge=DARK):
+    """One solid fill, a lit edge on the top and left, a shadow edge on the
+    bottom and right, and a single line around the silhouette (or none, when a
+    small part should not carry a line of its own)."""
     P.paint(a, m, base)
-    P.paint(a, P.edge_top(m), hi)
-    P.paint(a, P.edge_bottom(m), lo)
-    P.outline(a, m, edge)
+    P.paint(a, P.edge_top(m) | P.edge_left(m), hi)
+    P.paint(a, P.edge_bottom(m) | P.edge_right(m), lo)
+    if edge is not None:
+        P.outline(a, m, edge)
 
 
 # ---------------------------------------------------------------- tooth sprite
@@ -361,26 +371,12 @@ def tape(a, cx, y0, y1, k, off_fn, side, w=None, cut_edge=False):
     if not m.any():
         return m
     P.paint(a, m, TAPE_M)
-    _vgrad_on(a, m, TAPE_L, TAPE_D, 0.55)
-    yy, xx = np.mgrid[0:P.H, 0:P.W]
-    P.blend(a, m & ((yy % 3) == 0), TAPE_L, 0.20)
-    P.blend(a, m & ((yy % 3) == 1), TAPE_D, 0.18)
-    for y in ys:
-        o = off_fn(y)
-        x = cx + side * (bead + o + 4 * k)
-        P.blend(a, P.mask_rect(min(x, x + side * 9 * k), y - 3, max(x, x + side * 9 * k), y + 3),
-                (0, 0, 0), 0.22)
-    for y in ys:
-        o = off_fn(y)
-        for fr in (0.10, 0.86):
-            x = cx + side * (bead + o + w * fr)
-            P.paint(a, P.mask_rect(min(x, x + side * 2), y - 3, max(x, x + side * 2), y + 3),
-                    (96, 106, 130))
+    _vgrad_on(a, m, TAPE_L, TAPE_D, 0.45)
     P.outline(a, m, (12, 12, 16))
     cord = [(cx + side * (bead + off_fn(y)), y) for y in ys]
     for (x0_, y0_), (x1_, y1_) in zip(cord[:-1], cord[1:]):
         P.paint(a, P.mask_line(x0_, y0_, x1_, y1_, max(2.0, 3.4 * k)), CORD_D)
-        P.paint(a, P.mask_line(x0_ - side * 0.5 * k, y0_, x1_ - side * 0.5 * k, y1_, max(1.2, 1.8 * k)), CORD_L)
+        P.paint(a, P.mask_line(x0_ - side * 0.5 * k, y0_, x1_ - side * 0.5 * k, y1_, max(1.2, 1.8 * k)), CORD_D)
     if cut_edge:
         for y in ys:
             o = off_fn(y)
@@ -401,15 +397,16 @@ def chain_and_tapes(a, cx, y0, y1, k, slider_y, lit_fn=None, big=False, cut_edge
 def slider_body(a, cx, sy, k=1.0, tab=0.0, glow=0.0, cut=True, hatch_cut=True,
                 mouth_down=False):
     """The slider: a stamped metal body, wide at the mouth, narrow at the exit.
-    With cut=True a window is opened through it so the channels, the wedge and
-    the teeth inside can be seen."""
+
+    Solid mass, three tones: base, one lit edge, one shadow edge, one line round
+    the silhouette. With cut=True a window is opened through it so the channels
+    and the teeth inside can be seen."""
     mw, ew = 70.0 * k, 48.0 * k
     if mouth_down:
         top, bot = sy + 76 * k, sy - 80 * k
     else:
         top, bot = sy - 76 * k, sy + 80 * k
-    lo = max(top, bot)
-    neck = min(top, bot)
+
     def P_(fx, fy):
         return (cx + fx * mw, top + fy * (bot - top))
 
@@ -418,12 +415,6 @@ def slider_body(a, cx, sy, k=1.0, tab=0.0, glow=0.0, cut=True, hatch_cut=True,
         P_(-0.74, 0.90), P_(-0.60, 1.00), P_(0.60, 1.00), P_(0.74, 0.90),
         P_(0.88, 0.70), P_(1.00, 0.44), P_(1.00, 0.14), P_(0.84, 0.00),
     ])
-    for i, al in ((0, 0.42), (6, 0.30), (12, 0.18), (18, 0.08)):
-        sh = P.mask_poly([
-            (cx - ew - 2 * k, lo + i * k), (cx + ew + 2 * k, lo + i * k),
-            (cx + ew + 8 * k, lo + (i + 7) * k), (cx - ew - 8 * k, lo + (i + 7) * k),
-        ])
-        P.blend(a, sh, (0, 0, 0), al)
     if cut:
         win = P.mask_poly([
             (cx - 58 * k, top + 15 * k), (cx + 58 * k, top + 15 * k),
@@ -431,92 +422,13 @@ def slider_body(a, cx, sy, k=1.0, tab=0.0, glow=0.0, cut=True, hatch_cut=True,
         ])
         body = sil & ~win
     else:
-        win = np.zeros((P.H, P.W), bool)
         body = sil
-    # thickness: the body's side wall, offset down-right, behind the face
+    # thickness: the side wall, offset down-right, one value darker
     thick = np.zeros_like(sil)
     dx, dy = max(2, int(round(4 * k))), max(2, int(round(5 * k)))
     thick[dy:, dx:] = sil[:-dy, :-dx]
-    P.paint(a, thick & ~sil, ST_D)
-    P.outline(a, thick & ~sil, (18, 22, 30))
-    ch = max(2, int(round(4 * k)))
-    face = _erode(body, ch)
-    edge = body & ~face
-    P.paint(a, edge, ST_L)
-    P.paint(a, P.edge_top(edge), ST_H)
-    P.paint(a, P.edge_left(edge) & ~P.edge_top(edge), ST_H)
-    P.paint(a, P.edge_bottom(edge), ST_D)
-    P.paint(a, P.edge_right(edge), ST_D)
-    P.paint(a, face, ST_D)
-    yy0, xx0 = np.mgrid[0:P.H, 0:P.W]
-    P.blend(a, face & ((xx0 % 3) == 0), ST_M, 0.55)
-    P.blend(a, face & ((xx0 % 3) == 1), ST_L, 0.18)
-    hatch(a, face, (150, 166, 188), step=max(4, int(7 * k)), alpha=0.10)
-    yy, xx = np.mgrid[0:P.H, 0:P.W]
-    dome = face & (yy > top + 8 * k) & (yy < top + 40 * k)
-    P.blend(a, dome, ST_X, 0.12)
-    sx0 = int(cx - mw + 10 * k)
-    P.blend(a, face & (xx >= sx0) & (xx < sx0 + max(2, int(4 * k))), ST_X, 0.20)
-    P.blend(a, face & (xx >= sx0 + max(2, int(4 * k))) & (xx < sx0 + max(4, int(9 * k))), ST_H, 0.10)
-    P.paint(a, P.edge_bottom(face), ST_D)
-    P.outline(a, face, (24, 29, 38))
-    # the raised centre panel of a stamped slider body
-    pan = _erode(face, max(3, int(round(7 * k))))
-    if pan.any():
-        P.blend(a, pan, ST_L, 0.26)
-        P.paint(a, P.edge_top(pan), ST_X)
-        P.paint(a, P.edge_left(pan), ST_H)
-        P.paint(a, P.edge_bottom(pan), (24, 29, 38))
-        P.paint(a, P.edge_right(pan), (24, 29, 38))
-        P.paint(a, P.edge_bottom(_e_bot(pan) & pan), (20, 24, 32))
-        # the stamped groove inside the panel edge
-        groove = _erode(pan, max(2, int(round(3 * k)))) & ~_erode(pan, max(3, int(round(6 * k))))
-        P.blend(a, groove, (26, 31, 40), 0.45)
-        P.blend(a, P.edge_top(_e_top(pan) & pan), ST_X, 0.30)
-        # two stamped ridges across the lower half
-        ys, xs = np.where(pan)
-        y0p, y1p = int(ys.min()), int(ys.max())
-        for fr in (0.62, 0.70):
-            yy_ = int(y0p + (y1p - y0p) * fr)
-            P.blend(a, pan & P.mask_rect(cx - 40 * k, yy_, cx + 40 * k, yy_ + max(2, int(2 * k))),
-                    ST_D, 0.35)
-            P.blend(a, pan & P.mask_rect(cx - 40 * k, yy_ + max(2, int(2 * k)), cx + 40 * k,
-                                         yy_ + max(3, int(4 * k))), ST_H, 0.18)
-    if not cut:
-        mo = P.mask_rrect(cx - 44 * k, lo - 13 * k, cx + 44 * k, lo + 2 * k, 5 * k)
-        P.paint(a, mo, (15, 17, 23))
-        P.paint(a, P.edge_bottom(mo) & ~P.edge_top(mo), (8, 9, 12))
-        P.blend(a, P.mask_rect(cx - 44 * k, lo - 18 * k, cx + 44 * k, lo - 13 * k), ST_D, 0.55)
-        P.paint(a, P.mask_rect(cx - 12 * k, lo - 11 * k, cx + 12 * k, lo - 4 * k), (34, 40, 52))
-    if cut:
-        if hatch_cut:
-            hatch(a, body, (170, 186, 206), step=max(4, int(5 * k)), alpha=0.16, slope=1)
-        P.outline(a, win, DARK)
-        P.blend(a, win, (16, 19, 27), 0.08)
-        merge_y = bot - 38 * k
-        wg = P.mask_poly([
-            (cx - 13 * k, top + 17 * k), (cx + 13 * k, top + 17 * k),
-            (cx + 3 * k, merge_y), (cx - 3 * k, merge_y),
-        ])
-        _metal(a, wg, ST_M, ST_X, ST_D)
-        hatch(a, wg, (160, 176, 198), step=max(3, int(4 * k)), alpha=0.22)
-        P.paint(a, P.edge_left(wg), ST_H)
-        if glow > 0:
-            P.glow(a, cx, merge_y - 12 * k, 70 * k, (255, 190, 110), 0.7 * glow, 1.8)
-        for s_ in (-1, 1):
-            P.blend(a, win & P.mask_rect(min(cx + s_ * 50 * k, cx), top + 18 * k,
-                                         max(cx + s_ * 50 * k, cx), merge_y), (8, 9, 12), 0.30)
-            lip = P.mask_line(cx + s_ * 50 * k, top + 18 * k, cx + s_ * 28 * k, merge_y, max(2, 2.0 * k))
-            P.blend(a, lip, (150, 166, 190), 0.35)
-            gl = P.mask_line(cx + s_ * 15 * k, top + 18 * k, cx + s_ * 3 * k, merge_y, max(2, 2.0 * k))
-            P.blend(a, gl, (8, 9, 12), 0.55)
-    br = P.mask_rrect(cx - 26 * k, neck - 14 * k, cx + 26 * k, neck + 8 * k, 6 * k)
-    _metal(a, br, ST_L, ST_X, ST_D)
-    hatch(a, br, (176, 192, 212), step=max(3, int(5 * k)), alpha=0.14)
-    P.paint(a, P.mask_rect(cx - 16 * k, neck + 5 * k, cx + 16 * k, neck + 10 * k), (22, 26, 34))
-    if tab is not None:
-        pull_tab(a, cx, neck - 4 * k, k, tab, thick=15.0, length=92.0)
-    P.outline(a, sil, DARK)
+    P.paint(a, thick & ~sil, BODY_D)
+    _metal(a, body, BODY_B, BODY_H, BODY_D, BODY_E)
     return sil
 
 
@@ -821,9 +733,6 @@ def panel_hook(a, st, t):
         band = P.mask_poly([(x0, -20), (x1, -20), (x1, P.H + 20), (x0, P.H + 20)])
         P.paint(a, band, TAPE_M)
         _vgrad_on(a, band, TAPE_L, TAPE_D, 0.45)
-        yy, xx = np.mgrid[0:P.H, 0:P.W]
-        P.blend(a, band & ((yy % 4) == 0), TAPE_D, 0.30)
-        P.blend(a, band & ((yy % 4) == 2), TAPE_L, 0.14)
         P.outline(a, band, (10, 11, 15))
         edge = P.mask_poly([(x1, -20), (x1 + s_ * 8 * k, -20),
                             (x1 + s_ * 8 * k, P.H + 20), (x1, P.H + 20)])
@@ -865,7 +774,7 @@ def _tab_shape(a, cx, hy, k, ang, length=64.0, wide=13.0):
                         R(-1.24 * w, L - 11 * k), R(-w, L * 0.52)])
     eye = R(0, L * 0.62)
     body &= ~P.mask_disc(eye[0], eye[1], 5.6 * k)
-    _metal(a, body, ST_L, ST_X, ST_D)
+    _metal(a, body, TAB_B, TAB_H, TAB_D, MECH_E)
     hatch(a, body, (186, 202, 222), step=max(3, int(4 * k)), alpha=0.16, slope=1)
     ring = P.mask_disc(eye[0], eye[1], 6.3 * k) & ~body
     P.paint(a, ring, (44, 52, 66))
@@ -873,7 +782,7 @@ def _tab_shape(a, cx, hy, k, ang, length=64.0, wide=13.0):
     P.paint(a, P.edge_top(body), ST_X)
     P.outline(a, body, (10, 12, 18))
     bar = P.mask_rrect(cx - 14 * k, hy - 8 * k, cx + 14 * k, hy + 8 * k, 5 * k)
-    _metal(a, bar, ST_M, ST_H, ST_D)
+    _metal(a, bar, MECH_B, MECH_H, MECH_D, MECH_E)
     hatch(a, bar, (186, 202, 222), step=max(3, int(4 * k)), alpha=0.16, slope=1)
     P.paint(a, P.edge_top(bar), ST_X)
     P.outline(a, bar, (10, 12, 18))
@@ -889,7 +798,7 @@ def panel_lock(a, st, t):
     INSIDE the body - not the separated teeth below the mouth.  lift 1 = pull
     lifted, spring flexed, finger out of the teeth; lift 0 = pull down, spring
     at rest, finger between two teeth."""
-    a[:] = np.array((13, 16, 24), np.uint8)
+    a[:] = np.array((10, 12, 17), np.uint8)
     cx = 270.0
     k = float(st.get("k", 3.6))
     lift = float(st.get("lift", 0.0))
@@ -909,9 +818,6 @@ def panel_lock(a, st, t):
         P.blend(a, band & ((yy % 4) == 0), TAPE_D, 0.30)
         P.blend(a, band & ((yy % 4) == 2), TAPE_L, 0.14)
         P.outline(a, band, (10, 11, 15))
-        edge = P.mask_poly([(x1, -20), (x1 + s_ * 7 * k, -20),
-                            (x1 + s_ * 7 * k, P.H + 20), (x1, P.H + 20)])
-        P.blend(a, edge, (176, 180, 190), 0.24)
     tape(a, cx, -20, P.H + 20, k, off_fn, -1)
     tape(a, cx, -20, P.H + 20, k, off_fn, +1)
     chain(a, cx, -40, P.H + 40, k, off_fn, None, big=True)
@@ -921,8 +827,8 @@ def panel_lock(a, st, t):
                          (cx + 62 * k, bot), (cx - 62 * k, bot)])
     cav = P.mask_poly([(cx - 36 * k, top + 8 * k), (cx + 36 * k, top + 8 * k),
                        (cx + 44 * k, bot - 12 * k), (cx - 44 * k, bot - 12 * k)])
-    P.paint(a, cav, (18, 21, 29))
-    _vgrad_on(a, cav, (34, 39, 52), (16, 18, 25), 0.55)
+    P.paint(a, cav, (30, 34, 44))
+    _vgrad_on(a, cav, (46, 52, 66), (22, 25, 33), 0.55)
     ys = list(np.arange(top + 10 * k, bot - 10 * k, 4.0 * k))
     for s_ in (-1, 1):
         floor = P.mask_poly(
@@ -937,24 +843,16 @@ def panel_lock(a, st, t):
     tmp = a.copy()
     chain(tmp, cx, top + 6 * k, bot - 8 * k, k, off_fn, None, big=True)
     a[:] = np.where(cav[:, :, None], tmp, a)
-    P.outline(a, cav, DARK)
 
     walls = outer & ~cav
-    _metal(a, walls, ST_L, ST_X, ST_D)
-    _vgrad_on(a, walls, (104, 118, 138), (40, 48, 62), 0.55)
-    hatch(a, walls, (160, 176, 198), step=max(3, int(5 * k)), alpha=0.20)
-    P.paint(a, P.edge_top(walls) & ~P.edge_bottom(walls), ST_X)
-    P.paint(a, P.edge_left(walls) & ~P.edge_right(walls), ST_H)
-    P.paint(a, P.edge_right(walls) & ~P.edge_left(walls), (26, 31, 40))
-    P.paint(a, P.edge_bottom(walls) & ~P.edge_top(walls), (24, 29, 38))
-    P.outline(a, outer, (10, 12, 18))
+    P.paint(a, walls, BODY_B)
+    _vgrad_on(a, walls, (30, 36, 47), (11, 13, 19), 0.45)
+    P.paint(a, P.edge_top(walls) | P.edge_left(walls), BODY_H)
+    P.paint(a, P.edge_bottom(walls) | P.edge_right(walls), BODY_D)
+    P.outline(a, outer, BODY_E)
     mout = P.mask_poly([(cx - 62 * k, bot - 26 * k), (cx + 62 * k, bot - 26 * k),
                         (cx + 62 * k, bot), (cx - 62 * k, bot)])
-    _metal(a, mout, ST_L, ST_X, ST_D)
-    hatch(a, mout, (176, 192, 212), step=max(3, int(4 * k)), alpha=0.20)
-    P.paint(a, P.edge_top(mout), ST_X)
-    P.paint(a, P.edge_bottom(mout), (22, 26, 34))
-    P.outline(a, mout, (10, 12, 18))
+    _metal(a, mout, BODY_B, BODY_H, BODY_D, BODY_E)
     P.blend(a, P.mask_rect(cx - 62 * k, bot, cx + 62 * k, bot + 30 * k), (6, 7, 10), 0.42)
 
     # the aperture the finger passes through, in the upper wall
@@ -986,14 +884,12 @@ def panel_lock(a, st, t):
         pts_u.append((x, y))
         pts_l.append((x, y + th))
     spr = P.mask_poly(pts_u + pts_l[::-1])
-    _metal(a, spr, ST_L, ST_X, ST_D)
+    _metal(a, spr, SPR_B, SPR_H, SPR_D, SPR_E)
     hatch(a, spr, (186, 202, 222), step=max(3, int(4 * k)), alpha=0.18, slope=1)
-    P.paint(a, P.edge_top(spr), ST_X)
-    P.paint(a, P.edge_bottom(spr) & ~P.edge_top(spr), (24, 29, 38))
-    P.outline(a, spr, (10, 12, 18))
+
     # the fixing at the anchored end: a bracket over the spring and a rivet
     fix = P.mask_rrect(x_anchor - 9 * k, y_anchor - 6 * k, x_anchor + 11 * k, y_anchor + 13 * k, 4 * k)
-    _metal(a, fix, ST_M, ST_H, ST_D)
+    _metal(a, fix, MECH_B, MECH_H, MECH_D, None)
     hatch(a, fix, (186, 202, 222), step=max(3, int(4 * k)), alpha=0.14, slope=1)
     P.paint(a, P.edge_top(fix), ST_X)
     P.outline(a, fix, (10, 12, 18))
@@ -1013,7 +909,7 @@ def panel_lock(a, st, t):
     tip_hi = y_gap - 92.0 * k
     tip = tip_lo + (tip_hi - tip_lo) * lift
     col = P.mask_rrect(cx - 10 * k, pin_top - 4 * k, cx + 10 * k, pin_top + 14 * k, 4 * k)
-    _metal(a, col, ST_M, ST_H, ST_D)
+    _metal(a, col, MECH_B, MECH_H, MECH_D, None)
     hatch(a, col, (186, 202, 222), step=max(3, int(4 * k)), alpha=0.16, slope=1)
     P.outline(a, col, (10, 12, 18))
     shaft = P.mask_rect(cx - 5 * k, pin_top, cx + 5 * k, tip)
@@ -1025,7 +921,7 @@ def panel_lock(a, st, t):
     tp = P.mask_poly([(cx - 9 * k, tip - 16 * k), (cx + 9 * k, tip - 16 * k),
                       (cx + 9 * k, tip - 6 * k), (cx + 5 * k, tip),
                       (cx - 5 * k, tip), (cx - 9 * k, tip - 6 * k)])
-    _metal(a, tp, ST_L, ST_X, ST_D)
+    _metal(a, tp, MECH_B, MECH_H, MECH_D, MECH_E)
     hatch(a, tp, (196, 212, 232), step=max(3, int(3 * k)), alpha=0.20, slope=1)
     P.paint(a, P.edge_left(tp) & ~P.edge_right(tp), ST_X)
     P.paint(a, P.edge_bottom(tp), (20, 24, 32))

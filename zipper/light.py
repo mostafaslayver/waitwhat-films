@@ -129,8 +129,8 @@ def light_dir(h, w, pos):
     return lx * inv, ly * inv, lz * inv
 
 
-def shade(albedo, height, lights=(KEY, FILL), ambient=0.42, spec=0.45,
-          rim=0.52, relief=1.35, ao=0.52):
+def shade(albedo, height, lights=(KEY, FILL), ambient=0.50, spec=0.45,
+          rim=0.36, relief=1.35, ao=0.52):
     """albedo: (h, w, 3) 0..1. height: (h, w) float32. Returns (h, w, 3) 0..1."""
     h, w = height.shape
     nx, ny, nz = normals(height, relief)
@@ -177,15 +177,24 @@ def bloom(rgb, radii=(1, 3, 7, 15), weights=(0.90, 0.55, 0.32, 0.18),
 
 
 def quantise(rgb, levels=18):
-    """Ordered-dither snap so gradients read as pixel art, not as banding."""
+    """Snap to a pixel-art palette, dithering only where there is a gradient.
+
+    The dither used to run over the whole frame, which put visible stipple on
+    large flat faces. Now its amplitude follows local contrast: a flat face
+    quantises to one flat tone, a falloff or a lit edge keeps its dither.
+    """
     h, w = rgb.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w]
-    d = (BAYER4[yy % 4, xx % 4] - 0.5) / float(levels)
+    lum = rgb @ np.array([0.30, 0.59, 0.11], np.float32)
+    local = box_blur(lum[..., None], 2, 1)[..., 0]
+    grad = np.abs(lum - local)
+    amp = np.clip(grad * 14.0, 0.0, 1.0)
+    d = (BAYER4[yy % 4, xx % 4] - 0.5) / float(levels) * amp
     q = np.clip(rgb + d[..., None], 0.0, 1.0)
     return np.floor(q * levels + 0.5) / float(levels)
 
 
-def finish(a, lights=(KEY, FILL), ambient=0.42, bloom_amount=0.55,
+def finish(a, lights=(KEY, FILL), ambient=0.50, bloom_amount=0.55,
            levels=18, relief=1.35):
     """Take a painted Canvas (albedo + height) to the final frame."""
     from px import Canvas
