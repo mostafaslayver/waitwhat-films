@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       film:
-        description: "Film to render: firearm | mosquito | mosquito-v1 | paperclip (python render.py --list)"
+        description: "Film to render: firearm | fireworks | zipper | mosquito | mosquito-v1 | paperclip (python render.py --list)"
         default: firearm
       lang:
         description: "Language cut"
