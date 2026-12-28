@@ -43,6 +43,11 @@ def _plain(M, i):
     return M.frame(i / float(M.FPS))
 
 
+def _plain_lang(M, i):
+    """Films whose frame function takes the caption language (zipper)."""
+    return M.frame(i / float(M.FPS), lang=os.environ.get("FILM_LANG", "en"))
+
+
 def _fireworks_frame(M, i):
     return M.render(i / float(M.FPS))
 
@@ -80,6 +85,10 @@ FILMS = {
                                                     "alimiter=limit=0.60:attack=0.1:release=80:level=false,"
                                                     "aresample=48000",
                                              out="fireworks/audio_master.wav"))),
+    "zipper": dict(pkg="zipper", module="film", fps=60, crf=19, render=_plain_lang,
+                   audio=dict(cmd=["python3", "zipper/audio.py", "A"], out="zipper/mix_A.wav",
+                              master=dict(filter="alimiter=limit=0.851:level=disabled",
+                                          out="zipper/audio_master.wav"))),
     "mosquito": dict(module="film5", fps=30, render=_mosquito),
     "mosquito-v1": dict(module="film4", fps=30, render=_mosquito_v1),
     "paperclip": dict(module="film2", fps=30, render=_paperclip),
