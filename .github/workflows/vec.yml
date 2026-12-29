@@ -1,0 +1,63 @@
+name: vec
+
+# The flat-vector scenes (zipper/vec_film.py). Each module is self-contained:
+# it renders a frame range with ffmpeg and prints nothing else, so this job
+# needs no plan step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "first frame"
+        default: "0"
+      end:
+        description: "last frame (exclusive), empty = whole scene"
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          pip install -r requirements.txt
+      - name: Arabic font
+        run: |
+          dst=/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf
+          if [ ! -f "$dst" ] && [ -f fireworks/NotoSansArabic-Bold.ttf ]; then
+            sudo mkdir -p "$(dirname "$dst")"
+            sudo cp fireworks/NotoSansArabic-Bold.ttf "$dst"
+          fi
+          ls -l "$dst"
+      - name: Render the scene
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 zipper/vec_film.py render out/vec_interlock.mp4 ${{ inputs.start }} ${{ inputs.end }}
+          ffprobe -v error -show_entries format=duration,size \
+            -show_entries stream=width,height,nb_frames,r_frame_rate \
+            -of default=nw=1 out/vec_interlock.mp4
+      - name: Publish the asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="vec-interlock-${{ github.run_number }}"
+          gh release create "$tag" out/vec_interlock.mp4 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "vector interlock test ($tag)" \
+            --notes "zipper/vec_film.py, 7 s at 30 fps, 1080x1920, silent. Run ${{ github.run_id }}."
+          echo "asset: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/vec_interlock.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vec_interlock
+          path: out/vec_interlock.mp4
