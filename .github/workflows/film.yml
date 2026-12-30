@@ -1,0 +1,76 @@
+name: film
+
+# The whole zipper film, both languages, from the scene modules in zipper/.
+# Each module renders a frame range with ffmpeg and prints nothing else, and
+# zipper/film.py does the two dissolves, the mux and the duration check.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "en, ar, or empty for both"
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          pip install -r requirements.txt
+      - name: Arabic font
+        run: |
+          dst=/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf
+          if [ ! -f "$dst" ] && [ -f fireworks/NotoSansArabic-Bold.ttf ]; then
+            sudo mkdir -p "$(dirname "$dst")"
+            sudo cp fireworks/NotoSansArabic-Bold.ttf "$dst"
+          fi
+          ls -l "$dst" /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+      - name: Build the cuts
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ONLY:-}" ]; then
+            python3 zipper/film.py out --only="$ONLY"
+          else
+            python3 zipper/film.py out
+          fi
+      - name: Publish the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          if [ -f zipper_film_en.mp4 ]; then
+            cp zipper_film_en.mp4 zipper_EN.mp4
+            gh release view latest-zipper >/dev/null 2>&1 \
+              || gh release create latest-zipper --repo "$GITHUB_REPOSITORY" \
+                   --title "zipper (en) - latest render" \
+                   --notes "zipper/film.py, 21.5 s at 30 fps, 1080x1920, with the track."
+            gh release upload latest-zipper zipper_EN.mp4 --repo "$GITHUB_REPOSITORY" --clobber
+            echo "en: https://github.com/$GITHUB_REPOSITORY/releases/download/latest-zipper/zipper_EN.mp4"
+          fi
+          if [ -f zipper_film_ar.mp4 ]; then
+            cp zipper_film_ar.mp4 zipper_AR.mp4
+            gh release view latest-zipper-ar >/dev/null 2>&1 \
+              || gh release create latest-zipper-ar --repo "$GITHUB_REPOSITORY" \
+                   --title "zipper (ar) - latest render" \
+                   --notes "zipper/film.py, 21.5 s at 30 fps, 1080x1920, with the track."
+            gh release upload latest-zipper-ar zipper_AR.mp4 --repo "$GITHUB_REPOSITORY" --clobber
+            echo "ar: https://github.com/$GITHUB_REPOSITORY/releases/download/latest-zipper-ar/zipper_AR.mp4"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zipper_film
+          path: out/zipper_film_*.mp4
