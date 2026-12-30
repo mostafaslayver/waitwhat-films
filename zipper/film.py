@@ -1,217 +1,101 @@
-"""Timeline: builds every frame of the zipper film.
+"""Build the zipper film in both languages, end to end.
 
-The strip is endless: the teeth travel under a slider that never reaches an end,
-so the loop is seamless by construction. One tooth passes every TOOTH seconds at
-every zoom, and the film is exactly 40 teeth long, so frame 0 and the last frame
-are the same picture.
+usage:
+  python3 zipper/film.py OUTDIR [--only en|ar]
+
+Renders the three scenes in each language, dissolves them together with the same
+two 0.25 s transitions the cut uses, muxes the track, and writes
+OUTDIR/zipper_film_en.mp4 and OUTDIR/zipper_film_ar.mp4 (1080x1920, 30 fps,
+21.5 s each). It also writes OUTDIR/zipper_music.wav once.
+
+The scene modules each print their own progress and nothing else; the timings
+below are the ones the film was cut to:
+  opening   7.00 s   210 frames   OPEN_LANG
+  close-up 12.00 s   360 frames   GRIP_LANG
+  ending    3.00 s    90 frames   CLOSE_LANG
+  two 0.25 s dissolves at 6.75 and 18.5 -> 21.5 s total
 """
-import numpy as np
-from PIL import Image
+import os
+import subprocess
+import sys
 
-import px as P
-import zipper as Z
-import caption as C
-import light as L
+HERE = os.path.dirname(os.path.abspath(__file__))
+PY = sys.executable
 
-FPS = 60
-DUR = 48.0
-NFRAMES = int(round(FPS * DUR))
-TOOTH = 1.2                     # seconds per tooth at every zoom
-NTEETH = int(round(DUR / TOOTH))
-
-QUESTION_EN = "How does a zip stay shut?"
-QUESTION_AR = "كيف يُغلق السحّاب ولا ينفتح؟"
-
-# (start, end, english, gold_en, arabic, gold_ar)
-CAPTIONS = [
-    (7.80, 10.60, "Every tooth is a hook", "hook",
-     "كلُّ سِنٍّ خَطّاف", "خَطّاف"),
-    (10.60, 13.60, "Its claw turns down behind the next", "behind",
-     "مِخلَبُهُ ينزل خلف السنّ التالي", "خلف"),
-    (15.00, 17.90, "The claw sits in the throat opposite", "throat",
-     "المِخلَب يستقرّ في حَلْق السنّ المقابل", "حَلْق"),
-    (17.90, 20.90, "Pull the tapes apart: the hooks hold", "hold",
-     "اشدد الشريطين فتتمسّك الخطاطيف", "الخطاطيف"),
-    (22.20, 25.10, "The slider is a wedge in a box", "wedge",
-     "رأس السحّاب إسفين في صندوق", "إسفين"),
-    (25.10, 28.10, "Open below it, closed above", "closed",
-     "مفتوح تحته، مغلق فوقه", "مغلق"),
-    (29.40, 32.30, "The wedge forces them together", "together",
-     "الإسفين يضمّ الصفّين", "الإسفين"),
-    (32.30, 35.30, "The claw drops into the throat", "drops",
-     "المِخلَب يهبط في الحَلْق", "يهبط"),
-    (36.60, 39.00, "The pull locks the slider", "locks",
-     "اللسان يُثبّت رأس السحّاب", "يُثبّت"),
-    (39.00, 41.40, "It cannot slide back", "back",
-     "لا يعود إلى الوراء", "الوراء"),
-    (42.60, 45.20, "One pull, and it holds", "holds",
-     "سحبة واحدة، فيثبت", "يثبت"),
-    (45.20, 47.40, "The whole thing is one strip", "strip",
-     "كلُّه شريط واحد", "شريط"),
-]
-
-# scene boundaries; the transition is a 0.7 s dissolve centred on each
-SCENES = [(0.00, "wide"), (7.20, "column"), (14.40, "hook"), (21.60, "cut"),
-          (28.80, "wedge"), (36.00, "lock"), (42.00, "wide2")]
-TRANS = 0.70
+OPEN_N, GRIP_N, CLOSE_N = 210, 360, 90
+DISSOLVE = 0.25
+OFF1 = 7.0 - DISSOLVE          # 6.75
+OFF2 = 7.0 + 12.0 - 2 * DISSOLVE   # 18.5
 
 
-def ease(x):
-    x = max(0.0, min(1.0, x))
-    return x * x * (3 - 2 * x)
+def run(cmd, env=None):
+    e = dict(os.environ)
+    if env:
+        e.update(env)
+    print("+", " ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True, env=e)
 
 
-def ramp(t, t0, t1):
-    if t1 <= t0:
-        return 1.0 if t >= t1 else 0.0
-    return max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+def scene(name, out, lang_var, lang, n):
+    run([PY, os.path.join(HERE, name), "render", out, "0", str(n)],
+        {lang_var: lang})
 
 
-def scroll_at(t, k):
-    """Distance the strip has travelled, in art pixels, wrapped to one pitch so
-    the drawing never runs out of teeth."""
-    pitch = Z.RP * k
-    return ((t / TOOTH) % 1.0) * pitch
+def build(outdir, lang):
+    tag = lang
+    op = os.path.join(outdir, "open_%s.mp4" % tag)
+    gp = os.path.join(outdir, "grip_%s.mp4" % tag)
+    cl = os.path.join(outdir, "close_%s.mp4" % tag)
+    scene("vec_open.py", op, "OPEN_LANG", lang, OPEN_N)
+    scene("vec_grip.py", gp, "GRIP_LANG", lang, GRIP_N)
+    scene("vec_close.py", cl, "CLOSE_LANG", lang, CLOSE_N)
+
+    silent = os.path.join(outdir, "film_%s.mp4" % tag)
+    graph = ("[0:v]setpts=PTS-STARTPTS[a];[1:v]setpts=PTS-STARTPTS[b];"
+             "[2:v]setpts=PTS-STARTPTS[c];"
+             "[a][b]xfade=transition=fade:duration=%.2f:offset=%.2f[v1];"
+             "[v1][c]xfade=transition=fade:duration=%.2f:offset=%.2f[v]"
+             % (DISSOLVE, OFF1, DISSOLVE, OFF2))
+    run(["ffmpeg", "-y", "-v", "error", "-i", op, "-i", gp, "-i", cl,
+         "-filter_complex", graph, "-map", "[v]", "-an",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+         "-pix_fmt", "yuv420p", "-r", "30", silent])
+
+    final = os.path.join(outdir, "zipper_film_%s.mp4" % tag)
+    run(["ffmpeg", "-y", "-v", "error", "-i", silent,
+         "-i", os.path.join(outdir, "zipper_music.wav"),
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", final])
+    probe(final)
+    for f in (op, gp, cl, silent):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    return final
 
 
-def reveal(a_from, a_to, center, w):
-    """Cross-dissolve in art space, then one ordered dither on the blended frame."""
-    w = ease(w)
-    mix = a_from.astype(np.float32) * (1.0 - w) + a_to.astype(np.float32) * w
-    yy, xx = np.mgrid[0:P.H, 0:P.W]
-    thr = (P.BAYER4[yy % 4, xx % 4] - 0.5) * 5.0
-    return np.clip(mix + thr[:, :, None], 0, 255).astype(np.uint8)
+def probe(path):
+    subprocess.run(["ffprobe", "-v", "error",
+                    "-show_entries", "format=duration,size",
+                    "-show_entries", "stream=codec_type,width,height,nb_frames",
+                    "-of", "default=nw=1", path], check=True)
 
 
-# ---------------------------------------------------------------- scenes
-def scene_wide(t, phase=0.0):
-    """The garment: the closed column above the slider, the open chains below,
-    and the strip running through it."""
-    k = 1.70
-    a = P.canvas((10, 11, 17))
-    st = dict(slider_y=430.0, tab=0.05 + 0.05 * np.sin(2 * np.pi * (t / 6.0 + phase)),
-              k=k, scroll=scroll_at(t, k))
-    return Z.jacket(a, st, t)
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    outdir = args[0] if args else "out"
+    only = None
+    for a in sys.argv[1:]:
+        if a.startswith("--only"):
+            only = a.split("=", 1)[1] if "=" in a else sys.argv[sys.argv.index(a) + 1]
+    os.makedirs(outdir, exist_ok=True)
 
-
-def scene_column(t):
-    """The same drawing at 3.4x: the teeth, their claws, and nothing else."""
-    k = 3.40
-    a = P.canvas((10, 11, 17))
-    st = dict(slider_y=1600.0, tab=0.0, k=k, scroll=scroll_at(t, k), vig=0.40, grade=0.35)
-    return Z.jacket(a, st, t)
-
-
-def scene_hook(t):
-    """The interlock at 4.2x, then the tapes pulled apart: the hooks hold."""
-    a = P.canvas((13, 15, 22))
-    pull = ease(ramp(t, 18.00, 20.60))
-    litv = 0.25 * (1.0 - pull)
-    st = dict(k=4.2, pull=pull, lit=lambda y: litv)
-    return Z.panel_hook(a, st, t)
-
-
-def scene_cut(t):
-    """The slider in section: open below, closed above, the wedge between."""
-    a = P.canvas((13, 15, 22))
-    glow = 0.20 + 0.30 * abs(np.sin(np.pi * ramp(t, 21.60, 28.80)))
-    st = dict(slider_y=430.0, tab=1.15, glow=glow, k=2.2, sk=1.0)
-    return Z.cut(a, st, t)
-
-
-def scene_wedge(t):
-    """The nose of the wedge at 3.6x: one tooth carried up and in, and locked."""
-    a = P.canvas((13, 15, 22))
-    ph = ease(ramp(t, 29.60, 34.60))
-    return Z.panel_wedge(a, st=dict(k=3.6, ph=ph), t=t)
-
-
-def scene_lock(t):
-    """The pull: the tab folded down, the pin in the teeth, the slider held."""
-    a = P.canvas((13, 16, 24))
-    lift = 1.0 - ease(ramp(t, 37.20, 38.60))
-    return Z.panel_lock(a, dict(lift=lift), t)
-
-
-SCENE_FN = dict(wide=scene_wide, column=scene_column, hook=scene_hook,
-                cut=scene_cut, wedge=scene_wedge, lock=scene_lock, wide2=scene_wide)
-
-
-def scene_at(t):
-    name = SCENES[-1][1]
-    for i, (t0, nm) in enumerate(SCENES):
-        t1 = SCENES[i + 1][0] if i + 1 < len(SCENES) else DUR
-        if t0 <= t < t1:
-            name = nm
-            break
-    return name
-
-
-# per-scene key lights, in light.py's units: a lock scene wants a warm light at
-# the mechanism, the wide shots want a cool key from the upper left
-SCENE_LIGHTS = {
-    "wide":   (L.KEY, L.FILL),
-    "wide2":  (L.KEY, L.FILL),
-    "column": (L.KEY, L.FILL),
-    "hook":   (L.KEY, L.FILL),
-    "cut":    (L.KEY, L.FILL, L.LOCK),
-    "wedge":  (L.KEY, L.FILL, L.LOCK),
-    "lock":   (L.KEY, L.LOCK),
-}
-
-
-def lit(name, t):
-    """Draw a scene as material, then run the light pass on it."""
-    return P.finish(SCENE_FN[name](t), lights=SCENE_LIGHTS.get(name, (L.KEY, L.FILL)))
-
-
-def art_at(t):
-    name = scene_at(t)
-    # a transition centred on the boundary with the previous scene
-    idx = [i for i, (t0, nm) in enumerate(SCENES) if nm == name][0]
-    if idx > 0:
-        b = SCENES[idx][0]
-        if abs(t - b) < TRANS / 2:
-            prev = SCENES[idx - 1][1]
-            w = (t - (b - TRANS / 2)) / TRANS
-            return reveal(lit(prev, t - 0.001), lit(name, t), (270, 430), w)
-    return lit(name, t)
-
-
-def caption_at(t):
-    for a, b, en, gen, ar, gar in CAPTIONS:
-        if a <= t < b:
-            return (en, gen, ar, gar)
-    return None
-
-
-def frame(t, lang="en"):
-    """One finished frame: draw material, run the light pass, set the type on
-    the art canvas, then upscale once. Type is set at 540x960 so it lands on the
-    same pixel grid as the drawing."""
-    a = art_at(t)
-    if t < 5.60:
-        if lang == "ar":
-            C.draw_question_ar(a, QUESTION_AR)
-        else:
-            C.draw_question_en(a, QUESTION_EN)
-    cap = caption_at(t)
-    if cap:
-        if lang == "ar":
-            C.draw_ar(a, cap[2], gold_word=cap[3])
-        else:
-            C.draw_en(a, cap[0], gold_word=cap[1])
-    return Image.fromarray(P.upscale(a))
+    run([PY, os.path.join(HERE, "music.py"), os.path.join(outdir, "zipper_music.wav")])
+    langs = [only] if only else ["en", "ar"]
+    for lang in langs:
+        final = build(outdir, lang)
+        print("built %s" % final, flush=True)
 
 
 if __name__ == "__main__":
-    import os
-    import sys
-    import time
-    times = [float(x) for x in sys.argv[1:]] or [0.0]
-    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test")
-    os.makedirs(d, exist_ok=True)
-    for tt in times:
-        t0 = time.time()
-        frame(tt).save(os.path.join(d, "t%05.2f.png" % tt))
-        print("%6.2f %.3fs" % (tt, time.time() - t0))
+    main()
